@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------- Enums ----------------
+
+enum RolUsuario {
+  ADMIN
+  EMPRESA
+}
+
+enum EstadoDiagnostico {
+  INICIADO
+  COMPLETADO
+}
+
+enum TipoRespuesta {
+  ESCALA_1_5
+  CUMPLIMIENTO
+}
+
+enum ValorCumplimiento {
+  CUMPLE
+  NO_CUMPLE
+  NA
+}
+
+enum TipoInforme {
+  EJECUTIVO
+  HOJA_RUTA
+  GANTT
+}
+
+enum EstadoInforme {
+  GENERADO
+  ACTIVADO
+}
+
+enum TipoServicio {
+  PLAN_ACCION
+  ACOMPANAMIENTO
+}
+
+enum EstadoSolicitud {
+  SOLICITADO
+  CONFIRMADO
+  PAGADO
+}
+
+// ---------------- Sector 1 · Empresa y Acceso ----------------
+
+model Empresa {
+  id             Int      @id @default(autoincrement())
+  razonSocial    String
+  rut            String   @unique
+  tamano         String
+  sector         String
+  rubro          String
+  nTrabajadores  Int
+  contacto       String
+  correo         String
+  region         String
+  createdAt      DateTime @default(now())
+
+  diagnosticos      Diagnostico[]
+  solicitudes       Solicitud[]
+  marcoEstrategico  MarcoEstrategico?
+  usuarios          Usuario[]
+
+  @@map("empresas")
+}
+
+model Usuario {
+  id            Int         @id @default(autoincrement())
+  nombre        String
+  correo        String      @unique
+  passwordHash  String
+  rol           RolUsuario
+  empresaId     Int?
+  empresa       Empresa?    @relation(fields: [empresaId], references: [id])
+  createdAt     DateTime    @default(now())
+
+  @@map("usuarios")
+}
+
+// ---------------- Sector 2 · Motor de Diagnóstico ----------------
+
+model Diagnostico {
+  id                 Int               @id @default(autoincrement())
+  empresaId          Int
+  empresa            Empresa           @relation(fields: [empresaId], references: [id])
+  fecha              DateTime          @default(now())
+  estado             EstadoDiagnostico @default(INICIADO)
+  madurezGlobalPct   Decimal?
+  nivelGlobal        Int?
+  tokenContinuacion  String            @unique @default(uuid())
+  createdAt          DateTime          @default(now())
+
+  respuestas          RespuestaDiagnostico[]
+  dimensionResultados DimensionResultado[]
+  informes            InformeGenerado[]
+
+  @@map("diagnosticos")
+}
+
+model Pregunta {
+  id             Int            @id @default(autoincrement())
+  dimension      String
+  subarea        String
+  texto          String
+  tipoRespuesta  TipoRespuesta
+  orden          Int
+  articuloLegal  String?
+  gravedad       String?
+  multaUtmMin    Int?
+  multaUtmMax    Int?
+
+  respuestas     RespuestaDiagnostico[]
+
+  @@map("preguntas")
+}
+
+model RespuestaDiagnostico {
+  id                 Int                @id @default(autoincrement())
+  diagnosticoId      Int
+  diagnostico        Diagnostico        @relation(fields: [diagnosticoId], references: [id])
+  preguntaId         Int
+  pregunta           Pregunta           @relation(fields: [preguntaId], references: [id])
+  valorEscala        Int?
+  valorCumplimiento  ValorCumplimiento?
+  esBrecha           Boolean            @default(false)
+  esFortaleza        Boolean            @default(false)
+  dimension          String
+
+  @@unique([diagnosticoId, preguntaId])
+  @@index([preguntaId, esBrecha])
+  @@map("respuestas_diagnostico")
+}
+
+model DimensionResultado {
+  id             Int         @id @default(autoincrement())
+  diagnosticoId  Int
+  diagnostico    Diagnostico @relation(fields: [diagnosticoId], references: [id])
+  dimension      String
+  porcentaje     Decimal
+  nivel          Int
+
+  @@map("dimension_resultados")
+}
+
+// ---------------- Sector 3 · Informes y Comercial ----------------
+
+model InformeGenerado {
+  id               Int           @id @default(autoincrement())
+  diagnosticoId    Int
+  diagnostico      Diagnostico   @relation(fields: [diagnosticoId], references: [id])
+  tipo             TipoInforme
+  contenidoJson    Json
+  estado           EstadoInforme @default(GENERADO)
+  fechaGeneracion  DateTime      @default(now())
+
+  @@map("informes_generados")
+}
+
+model Solicitud {
+  id             Int             @id @default(autoincrement())
+  empresaId      Int
+  empresa        Empresa         @relation(fields: [empresaId], references: [id])
+  tipoServicio   TipoServicio
+  estado         EstadoSolicitud @default(SOLICITADO)
+  montoUf        Decimal
+  fecha          DateTime        @default(now())
+
+  @@map("solicitudes")
+}
+
+// ---------------- Sector 4 · Marco Estratégico ----------------
+
+model MarcoEstrategico {
+  id              Int       @id @default(autoincrement())
+  empresaId       Int       @unique
+  empresa         Empresa   @relation(fields: [empresaId], references: [id])
+  mision          String?
+  vision          String?
+  propuestaValor  String?
+  foda            Json?
+  valores         Json?
+  objetivos       Json?
+  estrategias     Json?
+  kpis            Json?
+  ultimaEdicion   DateTime  @default(now())
+
+  @@map("marco_estrategico")
+}
