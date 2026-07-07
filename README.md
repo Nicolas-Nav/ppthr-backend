@@ -94,6 +94,10 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 `POST /marco-estrategico/revisar-ia` — recibe el borrador (no necesita estar guardado) y devuelve `{ review: string }` con una lectura de coherencia entre misión/visión/objetivos/KPIs, igual al contrato que ya espera `Marco-estrategico_v10.html` (`AI_ENDPOINT`).
 
+## Usuarios
+
+`POST /usuarios` crea usuarios (`ADMIN` o `EMPRESA`). Un `ADMIN` no puede tener `clienteSuiteId`; un `EMPRESA` lo requiere (queda ligado a su `ClienteSuite`) — ambos casos fallan con 400 si no se cumple. Rechaza correo duplicado. La contraseña se guarda hasheada (`bcrypt`) y la respuesta nunca incluye `passwordHash`. Login vía `POST /auth/login`.
+
 ## Preguntas factuales y gates
 
 El banco de 292 preguntas trae, además de las de escala/cumplimiento:
@@ -113,7 +117,6 @@ El banco de 292 preguntas trae, además de las de escala/cumplimiento:
 ## Pendiente conocido
 
 - Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
-- `Usuario` no tiene endpoint de creación — solo existe `/auth/login`.
 - `Solicitud` (Plan de Acción / Acompañamiento) no tiene service ni controller.
 - Render real de PDF/PPTX/XLSX — hoy son documentos vacíos (stub), falta mapear `contenidoJson` a cada formato.
 - `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).

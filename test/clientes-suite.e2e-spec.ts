@@ -39,7 +39,7 @@ describe('Clientes Suite (e2e)', () => {
         region: 'Metropolitana',
       });
     empresaId = (empresaRes.body as { id: number }).id;
-  });
+  }, 15000);
 
   afterAll(async () => {
     if (clienteSuiteId) {

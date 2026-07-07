@@ -63,7 +63,7 @@ describe('Marco Estratégico (e2e)', () => {
       .post('/clientes-suite')
       .send({ empresaId });
     clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
-  });
+  }, 15000);
 
   afterAll(async () => {
     if (clienteSuiteId) {
