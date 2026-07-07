@@ -3,36 +3,36 @@ import { IsEmail, IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
 export class CreateEmpresaDto {
   @IsString()
   @IsNotEmpty()
-  razonSocial: string;
+  razonSocial!: string;
 
   @IsString()
   @IsNotEmpty()
-  rut: string;
+  rut!: string;
 
   @IsString()
   @IsNotEmpty()
-  tamano: string;
+  tamano!: string;
 
   @IsString()
   @IsNotEmpty()
-  sector: string;
+  sector!: string;
 
   @IsString()
   @IsNotEmpty()
-  rubro: string;
+  rubro!: string;
 
   @IsInt()
   @Min(1)
-  nTrabajadores: number;
+  nTrabajadores!: number;
 
   @IsString()
   @IsNotEmpty()
-  contacto: string;
+  contacto!: string;
 
   @IsEmail()
-  correo: string;
+  correo!: string;
 
   @IsString()
   @IsNotEmpty()
-  region: string;
+  region!: string;
 }
