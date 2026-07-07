@@ -15,8 +15,9 @@ enum RolUsuario {
 }
 
 enum EstadoDiagnostico {
-  INICIADO
-  COMPLETADO
+  FORMULARIO   // llenó datos, aún no responde la encuesta
+  INICIADO     // empezó a responder
+  COMPLETADO   // terminó la encuesta
 }
 
 enum TipoRespuesta {
@@ -42,8 +43,8 @@ enum EstadoInforme {
 }
 
 enum TipoServicio {
-  PLAN_ACCION
-  ACOMPANAMIENTO
+  PLAN_ACCION    // un pago → genera Carta Gantt + Hoja de Ruta
+  ACOMPANAMIENTO // asesoría aparte, fuera de la suite
 }
 
 enum EstadoSolicitud {
@@ -52,12 +53,12 @@ enum EstadoSolicitud {
   PAGADO
 }
 
-// ---------------- Sector 1 · Empresa y Acceso ----------------
+// ---------------- Sector 1 · Empresa Lead (posible cliente) ----------------
 
 model Empresa {
   id             Int      @id @default(autoincrement())
   razonSocial    String
-  rut            String   @unique
+  rut            String
   tamano         String
   sector         String
   rubro          String
@@ -67,25 +68,12 @@ model Empresa {
   region         String
   createdAt      DateTime @default(now())
 
-  diagnosticos      Diagnostico[]
-  solicitudes       Solicitud[]
-  marcoEstrategico  MarcoEstrategico?
-  usuarios          Usuario[]
+  diagnosticos   Diagnostico[]
+  solicitudes    Solicitud[]
+  clienteSuite   ClienteSuite?
 
+  @@index([rut])
   @@map("empresas")
-}
-
-model Usuario {
-  id            Int         @id @default(autoincrement())
-  nombre        String
-  correo        String      @unique
-  passwordHash  String
-  rol           RolUsuario
-  empresaId     Int?
-  empresa       Empresa?    @relation(fields: [empresaId], references: [id])
-  createdAt     DateTime    @default(now())
-
-  @@map("usuarios")
 }
 
 // ---------------- Sector 2 · Motor de Diagnóstico ----------------
@@ -95,7 +83,7 @@ model Diagnostico {
   empresaId          Int
   empresa            Empresa           @relation(fields: [empresaId], references: [id])
   fecha              DateTime          @default(now())
-  estado             EstadoDiagnostico @default(INICIADO)
+  estado             EstadoDiagnostico @default(FORMULARIO)
   madurezGlobalPct   Decimal?
   nivelGlobal        Int?
   tokenContinuacion  String            @unique @default(uuid())
@@ -105,6 +93,7 @@ model Diagnostico {
   dimensionResultados DimensionResultado[]
   informes            InformeGenerado[]
 
+  @@index([empresaId])
   @@map("diagnosticos")
 }
 
@@ -163,7 +152,10 @@ model InformeGenerado {
   contenidoJson    Json
   estado           EstadoInforme @default(GENERADO)
   fechaGeneracion  DateTime      @default(now())
+  solicitudId      Int?
+  solicitud        Solicitud?    @relation(fields: [solicitudId], references: [id])
 
+  @@index([diagnosticoId])
   @@map("informes_generados")
 }
 
@@ -176,15 +168,47 @@ model Solicitud {
   montoUf        Decimal
   fecha          DateTime        @default(now())
 
+  informes       InformeGenerado[]
+
+  @@index([empresaId])
   @@map("solicitudes")
 }
 
-// ---------------- Sector 4 · Marco Estratégico ----------------
+// ---------------- Sector 4 · Cliente Suite (empresa contratante) ----------------
+
+model ClienteSuite {
+  id             Int       @id @default(autoincrement())
+  empresaId      Int       @unique
+  empresa        Empresa   @relation(fields: [empresaId], references: [id])
+  razonSocial    String
+  rut            String
+  contacto       String
+  correo         String
+  fechaAlta      DateTime  @default(now())
+
+  usuarios          Usuario[]
+  marcoEstrategico  MarcoEstrategico?
+
+  @@map("clientes_suite")
+}
+
+model Usuario {
+  id              Int           @id @default(autoincrement())
+  nombre          String
+  correo          String        @unique
+  passwordHash    String
+  rol             RolUsuario
+  clienteSuiteId  Int?
+  clienteSuite    ClienteSuite? @relation(fields: [clienteSuiteId], references: [id])
+  createdAt       DateTime      @default(now())
+
+  @@map("usuarios")
+}
 
 model MarcoEstrategico {
-  id              Int       @id @default(autoincrement())
-  empresaId       Int       @unique
-  empresa         Empresa   @relation(fields: [empresaId], references: [id])
+  id              Int          @id @default(autoincrement())
+  clienteSuiteId  Int          @unique
+  clienteSuite    ClienteSuite @relation(fields: [clienteSuiteId], references: [id])
   mision          String?
   vision          String?
   propuestaValor  String?
@@ -193,7 +217,7 @@ model MarcoEstrategico {
   objetivos       Json?
   estrategias     Json?
   kpis            Json?
-  ultimaEdicion   DateTime  @default(now())
+  ultimaEdicion   DateTime     @default(now())
 
   @@map("marco_estrategico")
 }

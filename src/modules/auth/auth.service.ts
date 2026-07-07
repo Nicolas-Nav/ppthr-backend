@@ -17,7 +17,7 @@ export class AuthService {
     const passwordValido = await this.usuariosService.validarPassword(dto.password, usuario.passwordHash);
     if (!passwordValido) throw new UnauthorizedException('Credenciales inválidas');
 
-    const payload = { sub: usuario.id, rol: usuario.rol, empresaId: usuario.empresaId };
+    const payload = { sub: usuario.id, rol: usuario.rol, clienteSuiteId: usuario.clienteSuiteId };
     return { accessToken: this.jwtService.sign(payload) };
   }
 }

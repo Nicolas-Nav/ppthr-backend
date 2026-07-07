@@ -6,7 +6,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 export interface JwtPayload {
   sub: number;
   rol: 'ADMIN' | 'EMPRESA';
-  empresaId: number | null;
+  clienteSuiteId: number | null;
 }
 
 @Injectable()
