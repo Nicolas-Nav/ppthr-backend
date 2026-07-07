@@ -9,11 +9,16 @@ export class ClaudeService {
   private readonly client: Anthropic;
 
   constructor(private readonly configService: ConfigService) {
-    this.client = new Anthropic({ apiKey: this.configService.get<string>('CLAUDE_API_KEY') });
+    this.client = new Anthropic({
+      apiKey: this.configService.get<string>('CLAUDE_API_KEY'),
+    });
   }
 
   // TODO: reemplazar por los prompts reales del doc "Prompts_Generacion_Tres_Informes"
-  async generarInforme(tipo: TipoPromptInforme, datosDiagnostico: Record<string, unknown>) {
+  async generarInforme(
+    tipo: TipoPromptInforme,
+    datosDiagnostico: Record<string, unknown>,
+  ) {
     const response = await this.client.messages.create({
       model: 'claude-sonnet-5',
       max_tokens: 4000,

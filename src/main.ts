@@ -16,4 +16,4 @@ async function bootstrap() {
 
   await app.listen(configService.get<number>('app.port') ?? 3001);
 }
-bootstrap();
+void bootstrap();

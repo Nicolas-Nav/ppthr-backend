@@ -18,14 +18,22 @@ interface ModuloRaw {
   items: ItemRaw[];
 }
 
+const EMOJI_RANGES =
+  /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/gu;
+const VARIATION_SELECTOR = /\u{FE0F}/gu;
+
 function limpiarEmojis(texto: string): string {
   return texto
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '')
+    .replace(EMOJI_RANGES, '')
+    .replace(VARIATION_SELECTOR, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
-function parseMultaUtm(multaUtm?: string): { min: number | null; max: number | null } {
+function parseMultaUtm(multaUtm?: string): {
+  min: number | null;
+  max: number | null;
+} {
   if (!multaUtm) return { min: null, max: null };
   const match = multaUtm.match(/(\d+)\s*-\s*(\d+)/);
   if (!match) return { min: null, max: null };
@@ -34,12 +42,16 @@ function parseMultaUtm(multaUtm?: string): { min: number | null; max: number | n
 
 async function main() {
   const rawPath = path.join(__dirname, 'seed-data', 'preguntas.json');
-  const data: Record<string, ModuloRaw> = JSON.parse(fs.readFileSync(rawPath, 'utf-8'));
+  const data = JSON.parse(fs.readFileSync(rawPath, 'utf-8')) as Record<
+    string,
+    ModuloRaw
+  >;
 
   await prisma.pregunta.deleteMany();
 
   for (const modulo of Object.values(data)) {
-    const tipoRespuesta: TipoRespuesta = modulo.info.fase === 'FDT' ? 'CUMPLIMIENTO' : 'ESCALA_1_5';
+    const tipoRespuesta: TipoRespuesta =
+      modulo.info.fase === 'FDT' ? 'CUMPLIMIENTO' : 'ESCALA_1_5';
 
     const preguntas = modulo.items.map((item, index) => {
       const { min, max } = parseMultaUtm(item.multa_utm);

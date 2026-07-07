@@ -9,10 +9,10 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const rolesRequeridos = this.reflector.getAllAndOverride<RolUsuario[]>(ROLES_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const rolesRequeridos = this.reflector.getAllAndOverride<RolUsuario[]>(
+      ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     if (!rolesRequeridos) return true;
 
     const { user } = context.switchToHttp().getRequest<{ user: JwtPayload }>();

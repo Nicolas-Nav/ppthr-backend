@@ -30,6 +30,9 @@ export class EmpresasService {
   // rut ya no es único en Empresa (puede llenar el formulario más de una vez);
   // devuelve el registro más reciente con ese rut.
   findByRut(rut: string) {
-    return this.prisma.empresa.findFirst({ where: { rut }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.empresa.findFirst({
+      where: { rut },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 }

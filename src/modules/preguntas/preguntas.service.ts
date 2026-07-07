@@ -6,7 +6,9 @@ export class PreguntasService {
   constructor(private readonly prisma: PrismaService) {}
 
   findAll() {
-    return this.prisma.pregunta.findMany({ orderBy: [{ dimension: 'asc' }, { orden: 'asc' }] });
+    return this.prisma.pregunta.findMany({
+      orderBy: [{ dimension: 'asc' }, { orden: 'asc' }],
+    });
   }
 
   findByDimension(dimension: string) {
