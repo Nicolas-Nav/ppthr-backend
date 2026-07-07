@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
+import {
+  PROMPT_INFORME_EJECUTIVO,
+  PROMPT_HOJA_RUTA,
+  PROMPT_CARTA_GANTT,
+} from './claude.prompts';
 
 export type TipoPromptInforme = 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT';
 
@@ -14,7 +19,6 @@ export class ClaudeService {
     });
   }
 
-  // TODO: reemplazar por los prompts reales del doc "Prompts_Generacion_Tres_Informes"
   async generarInforme(
     tipo: TipoPromptInforme,
     datosDiagnostico: Record<string, unknown>,
@@ -23,7 +27,12 @@ export class ClaudeService {
       model: 'claude-sonnet-5',
       max_tokens: 4000,
       system: this.getPromptSistema(tipo),
-      messages: [{ role: 'user', content: JSON.stringify(datosDiagnostico) }],
+      messages: [
+        {
+          role: 'user',
+          content: `Datos del diagnóstico en JSON:\n${JSON.stringify(datosDiagnostico)}`,
+        },
+      ],
     });
     return response;
   }
@@ -31,11 +40,11 @@ export class ClaudeService {
   private getPromptSistema(tipo: TipoPromptInforme): string {
     switch (tipo) {
       case 'EJECUTIVO':
-        return 'Eres consultor senior de RR.HH. de PPT HR Solutions. Redactas un Informe Ejecutivo...';
+        return PROMPT_INFORME_EJECUTIVO;
       case 'HOJA_RUTA':
-        return 'Eres consultor senior de RR.HH. de PPT HR Solutions. Construyes una Hoja de Ruta por etapas...';
+        return PROMPT_HOJA_RUTA;
       case 'GANTT':
-        return 'Eres consultor senior de RR.HH. de PPT HR Solutions. Conviertes la hoja de ruta en una Carta Gantt operativa...';
+        return PROMPT_CARTA_GANTT;
     }
   }
 }
