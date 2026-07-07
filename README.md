@@ -73,9 +73,14 @@ npm run start:dev   # desarrollo con watch
 npm run build        # build de producción
 npm run lint          # lint + fix
 npm run test          # tests unitarios
+npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 ```
+
+## Smoke test del flujo de encuesta
+
+`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → finaliza y calcula puntaje) y limpia los datos que crea al final. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelo después de tocar `encuestas`, `informes` o `preguntas` para confirmar que no se rompió nada.
 
 ## Pendiente conocido
 
-- Falta el seed de las 292 preguntas del banco de diagnóstico en la tabla `Pregunta`.
 - Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
+- Preguntas condicionales / gates (saltar preguntas según respuestas previas) — pendiente de diseño.

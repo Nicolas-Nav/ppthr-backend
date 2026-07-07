@@ -11,6 +11,11 @@ export class EncuestasController {
     return this.encuestasService.iniciar(Number(empresaId));
   }
 
+  @Get(':token')
+  obtenerDiagnostico(@Param('token') token: string) {
+    return this.encuestasService.obtenerDiagnostico(token);
+  }
+
   @Post(':token/respuestas')
   guardarRespuesta(
     @Param('token') token: string,

@@ -1,10 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { InformesService } from '../informes/informes.service';
+import { CorreosService } from '../correos/correos.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 
 @Injectable()
 export class EncuestasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly informesService: InformesService,
+    private readonly correosService: CorreosService,
+  ) {}
 
   iniciar(empresaId: number) {
     return this.prisma.diagnostico.create({ data: { empresaId } });
@@ -18,11 +28,43 @@ export class EncuestasService {
     return diagnostico;
   }
 
+  // Trae el diagnóstico completo (estado, empresa, puntajes) — lo usa el
+  // frontend para decidir si mostrar "seguir encuesta" o "ver resultados".
+  async obtenerDiagnostico(token: string) {
+    const diagnostico = await this.getDiagnosticoPorToken(token);
+    return this.prisma.diagnostico.findUnique({
+      where: { id: diagnostico.id },
+      include: { empresa: true, dimensionResultados: true },
+    });
+  }
+
   async guardarRespuesta(token: string, dto: GuardarRespuestaDto) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
     const pregunta = await this.prisma.pregunta.findUniqueOrThrow({
       where: { id: dto.preguntaId },
     });
+
+    if (pregunta.tipoRespuesta === 'ESCALA_1_5') {
+      if (dto.valorEscala === undefined) {
+        throw new BadRequestException(
+          'Esta pregunta requiere valorEscala (1-5)',
+        );
+      }
+      if (dto.valorCumplimiento !== undefined) {
+        throw new BadRequestException(
+          'Esta pregunta no acepta valorCumplimiento',
+        );
+      }
+    } else {
+      if (dto.valorCumplimiento === undefined) {
+        throw new BadRequestException(
+          'Esta pregunta requiere valorCumplimiento',
+        );
+      }
+      if (dto.valorEscala !== undefined) {
+        throw new BadRequestException('Esta pregunta no acepta valorEscala');
+      }
+    }
 
     const esBrecha =
       (dto.valorEscala !== undefined && dto.valorEscala <= 2) ||
@@ -56,11 +98,70 @@ export class EncuestasService {
     });
   }
 
+  // Banco completo de 292 preguntas cruzado con lo ya respondido — permite
+  // retomar la encuesta pre-rellenada y mostrar el % de avance en vivo,
+  // global y por dimensión.
   async obtenerProgreso(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
-    return this.prisma.respuestaDiagnostico.findMany({
-      where: { diagnosticoId: diagnostico.id },
+
+    const [preguntas, respuestas] = await Promise.all([
+      this.prisma.pregunta.findMany({
+        orderBy: [{ dimension: 'asc' }, { orden: 'asc' }],
+      }),
+      this.prisma.respuestaDiagnostico.findMany({
+        where: { diagnosticoId: diagnostico.id },
+      }),
+    ]);
+
+    const respuestaPorPregunta = new Map(
+      respuestas.map((r) => [r.preguntaId, r]),
+    );
+
+    const preguntasConEstado = preguntas.map((pregunta) => {
+      const respuesta = respuestaPorPregunta.get(pregunta.id);
+      return {
+        ...pregunta,
+        respondida: !!respuesta,
+        valorEscala: respuesta?.valorEscala ?? null,
+        valorCumplimiento: respuesta?.valorCumplimiento ?? null,
+      };
     });
+
+    const porDimension = new Map<
+      string,
+      { total: number; respondidas: number }
+    >();
+    for (const p of preguntasConEstado) {
+      const acumulado = porDimension.get(p.dimension) ?? {
+        total: 0,
+        respondidas: 0,
+      };
+      acumulado.total += 1;
+      if (p.respondida) acumulado.respondidas += 1;
+      porDimension.set(p.dimension, acumulado);
+    }
+
+    const dimensiones = [...porDimension.entries()].map(
+      ([dimension, { total, respondidas }]) => ({
+        dimension,
+        totalPreguntas: total,
+        totalRespondidas: respondidas,
+        porcentajeAvance: Math.round((respondidas / total) * 100),
+        preguntas: preguntasConEstado.filter((p) => p.dimension === dimension),
+      }),
+    );
+
+    const totalPreguntas = preguntas.length;
+    const totalRespondidas = respuestas.length;
+
+    return {
+      totalPreguntas,
+      totalRespondidas,
+      porcentajeAvance: totalPreguntas
+        ? Math.round((totalRespondidas / totalPreguntas) * 100)
+        : 0,
+      dimensiones,
+    };
   }
 
   // Convierte un % (0-100) al nivel 1-5 usado en todo el diagnóstico
@@ -118,65 +219,24 @@ export class EncuestasService {
         resultados.length
       : 0;
 
-    return this.prisma.diagnostico.update({
+    const diagnosticoActualizado = await this.prisma.diagnostico.update({
       where: { id: diagnostico.id },
       data: {
         estado: 'COMPLETADO',
         madurezGlobalPct,
         nivelGlobal: this.calcularNivel(madurezGlobalPct),
       },
-    });
-  }
-
-  // Arma el payload que se le manda a Claude (perfil, madurez, brechas, fortalezas)
-  // según el formato descrito en "Prompts_Generacion_Tres_Informes.docx", sección 1.1.
-  async construirResumenDiagnostico(diagnosticoId: number) {
-    const diagnostico = await this.prisma.diagnostico.findUniqueOrThrow({
-      where: { id: diagnosticoId },
-      include: { empresa: true, dimensionResultados: true },
+      include: { empresa: true },
     });
 
-    const respuestas = await this.prisma.respuestaDiagnostico.findMany({
-      where: { diagnosticoId },
-      include: { pregunta: true },
-    });
+    // Al completar: se genera el Informe Ejecutivo (gratis) y se avisa por correo,
+    // tal como lo describe el Brief Técnico (sección 7 y 11).
+    await this.informesService.generar(diagnosticoActualizado.id, 'EJECUTIVO');
+    await this.correosService.avisoEncuestaCompletada(
+      diagnosticoActualizado.empresa.correo,
+      diagnosticoActualizado.empresa.razonSocial,
+    );
 
-    const brechas = respuestas
-      .filter((r) => r.esBrecha)
-      .map((r) => ({
-        dimension: r.dimension,
-        subarea: r.pregunta.subarea,
-        pregunta: r.pregunta.texto,
-      }));
-
-    const fortalezas = respuestas
-      .filter((r) => r.esFortaleza)
-      .map((r) => ({
-        dimension: r.dimension,
-        subarea: r.pregunta.subarea,
-        pregunta: r.pregunta.texto,
-      }));
-
-    return {
-      perfil: {
-        razon_social: diagnostico.empresa.razonSocial,
-        rut: diagnostico.empresa.rut,
-        tamano: diagnostico.empresa.tamano,
-        sector: diagnostico.empresa.sector,
-        rubro: diagnostico.empresa.rubro,
-        n_trabajadores: diagnostico.empresa.nTrabajadores,
-        contacto: diagnostico.empresa.contacto,
-        correo: diagnostico.empresa.correo,
-      },
-      madurez_global_pct: diagnostico.madurezGlobalPct,
-      nivel_global: diagnostico.nivelGlobal,
-      resultado_por_dimension: diagnostico.dimensionResultados.map((d) => ({
-        dimension: d.dimension,
-        porcentaje: d.porcentaje,
-        nivel: d.nivel,
-      })),
-      brechas,
-      fortalezas,
-    };
+    return diagnosticoActualizado;
   }
 }
