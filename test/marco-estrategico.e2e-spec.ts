@@ -8,9 +8,8 @@ import { ClaudeService } from '../src/modules/claude/claude.service';
 
 // Smoke test del módulo Marco Estratégico: guardar/leer (1:1 con ClienteSuite,
 // se actualiza en vez de crear una fila nueva) y la revisión de coherencia
-// con IA. Corre contra Aiven y limpia los datos que crea al final.
-// No existe todavía un endpoint para crear ClienteSuite, así que se crea
-// directo con Prisma (fuera del alcance de este módulo).
+// con IA. Corre contra Aiven y limpia los datos que crea al final. El
+// ClienteSuite se crea vía POST /clientes-suite, igual que lo haría el frontend.
 describe('Marco Estratégico (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -45,8 +44,9 @@ describe('Marco Estratégico (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    const empresa = await prisma.empresa.create({
-      data: {
+    const empresaRes = await request(app.getHttpServer())
+      .post('/empresas')
+      .send({
         razonSocial: 'Smoke Test Marco SpA',
         rut: '76.999.888-3',
         tamano: 'Pequeña',
@@ -56,20 +56,13 @@ describe('Marco Estratégico (e2e)', () => {
         contacto: 'QA Bot',
         correo: 'qa3@smoketest.cl',
         region: 'Metropolitana',
-      },
-    });
-    empresaId = empresa.id;
+      });
+    empresaId = (empresaRes.body as { id: number }).id;
 
-    const clienteSuite = await prisma.clienteSuite.create({
-      data: {
-        empresaId,
-        razonSocial: empresa.razonSocial,
-        rut: empresa.rut,
-        contacto: empresa.contacto,
-        correo: empresa.correo,
-      },
-    });
-    clienteSuiteId = clienteSuite.id;
+    const clienteSuiteRes = await request(app.getHttpServer())
+      .post('/clientes-suite')
+      .send({ empresaId });
+    clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
   });
 
   afterAll(async () => {
