@@ -1,36 +1,54 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import PptxGenJS from 'pptxgenjs';
 import ExcelJS from 'exceljs';
+import type Anthropic from '@anthropic-ai/sdk';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
+import { EncuestasService } from '../encuestas/encuestas.service';
 
 @Injectable()
 export class InformesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly claudeService: ClaudeService,
+    private readonly encuestasService: EncuestasService,
   ) {}
 
   async generar(
     diagnosticoId: number,
     tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
   ) {
-    const diagnostico = await this.prisma.diagnostico.findUniqueOrThrow({
-      where: { id: diagnosticoId },
-      include: { empresa: true, respuestas: true, dimensionResultados: true },
-    });
+    const contexto =
+      await this.encuestasService.construirResumenDiagnostico(diagnosticoId);
 
-    const respuesta = await this.claudeService.generarInforme(
-      tipo,
-      diagnostico,
+    const respuesta = await this.claudeService.generarInforme(tipo, contexto);
+
+    // Claude devuelve el JSON como texto dentro de un bloque "text";
+    // se parsea antes de guardarlo (contenidoJson es el reporte ya estructurado,
+    // no el envoltorio crudo de la API).
+    const bloqueTexto = respuesta.content.find(
+      (bloque): bloque is Anthropic.TextBlock => bloque.type === 'text',
     );
-    // La respuesta de Claude no es JSON plano (es una instancia de Message);
-    // se serializa antes de guardarla en la columna Json de Prisma.
-    const contenidoJson = JSON.parse(
-      JSON.stringify(respuesta),
-    ) as Prisma.InputJsonValue;
+    if (!bloqueTexto) {
+      throw new InternalServerErrorException(
+        'Claude no devolvió contenido de texto',
+      );
+    }
+
+    let contenidoJson: Prisma.InputJsonValue;
+    try {
+      contenidoJson = JSON.parse(bloqueTexto.text) as Prisma.InputJsonValue;
+    } catch {
+      throw new InternalServerErrorException(
+        'La respuesta de Claude no es JSON válido',
+      );
+    }
 
     return this.prisma.informeGenerado.create({
       data: {
@@ -66,7 +84,7 @@ export class InformesService {
     }
   }
 
-  // TODO: mapear contenidoJson (estructurado por Claude) a las secciones reales del PDF
+  // TODO: mapear contenidoJson (estructurado por Claude, ver claude.prompts.ts) a las secciones reales del PDF
   private renderPdf(_contenido: unknown) {
     const doc = new PDFDocument();
     return doc;
