@@ -1,0 +1,10 @@
+{
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/node_modules/.prisma/**": false,
+    "**/node_modules/@prisma/client/**": false
+  },
+  "typescript.tsserver.watchOptions": {
+    "watchFile": "useFsEvents"
+  }
+}
