@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { InformesController } from './informes.controller';
 import { InformesService } from './informes.service';
 import { ClaudeModule } from '../claude/claude.module';
-import { EncuestasModule } from '../encuestas/encuestas.module';
 
 @Module({
-  imports: [ClaudeModule, EncuestasModule],
+  imports: [ClaudeModule],
   controllers: [InformesController],
   providers: [InformesService],
+  exports: [InformesService],
 })
 export class InformesModule {}
