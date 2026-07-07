@@ -21,12 +21,18 @@ export class CorreosService {
   // El correo es un efecto secundario, no la acción principal (crear una
   // empresa, guardar un diagnóstico): si el SMTP no está configurado o falla,
   // se registra el error y se sigue — nunca debe tumbar el flujo que lo llama.
-  private async enviar(mensaje: nodemailer.SendMailOptions): Promise<void> {
+  // "to" y "subject" quedan explícitos (en vez de leerlos de un
+  // SendMailOptions genérico) para que el log sea siempre un string real.
+  private async enviar(mensaje: {
+    to: string;
+    subject: string;
+    text: string;
+  }): Promise<void> {
     try {
       await this.transporter.sendMail(mensaje);
     } catch (error) {
       this.logger.warn(
-        `No se pudo enviar el correo a ${String(mensaje.to)} (asunto: "${String(mensaje.subject)}"): ${error instanceof Error ? error.message : error}`,
+        `No se pudo enviar el correo a ${mensaje.to} (asunto: "${mensaje.subject}"): ${error instanceof Error ? error.message : error}`,
       );
     }
   }

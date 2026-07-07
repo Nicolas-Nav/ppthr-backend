@@ -148,4 +148,16 @@ describe('Marco Estratégico (e2e)', () => {
     expect(body.review).toContain('KPI');
     expect(claudeMock.revisarMarcoEstrategico).toHaveBeenCalled();
   });
+
+  it('si Claude falla (sin crédito, sin key, etc.) no tira 500, devuelve un aviso', async () => {
+    claudeMock.revisarMarcoEstrategico.mockRejectedValueOnce(
+      new Error('Your credit balance is too low'),
+    );
+    const res = await request(app.getHttpServer())
+      .post('/marco-estrategico/revisar-ia')
+      .send({ mision: 'Ofrecemos diagnóstico...' })
+      .expect(201);
+    const body = res.body as { review: string };
+    expect(body.review).toContain('no está disponible');
+  });
 });
