@@ -11,7 +11,13 @@ export class UsuariosService {
     return this.prisma.usuario.findUnique({ where: { correo } });
   }
 
-  async create(nombre: string, correo: string, password: string, rol: RolUsuario, clienteSuiteId?: number) {
+  async create(
+    nombre: string,
+    correo: string,
+    password: string,
+    rol: RolUsuario,
+    clienteSuiteId?: number,
+  ) {
     const passwordHash = await bcrypt.hash(password, 10);
     return this.prisma.usuario.create({
       data: { nombre, correo, passwordHash, rol, clienteSuiteId },
