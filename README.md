@@ -27,7 +27,9 @@ cp .env.example .env
 Rellena `.env` con:
 - `DATABASE_URL`: la cadena de conexión a la base de datos de Aiven (te la paso aparte, es la misma para todo el equipo — es compartida, no crees una base nueva).
 - `JWT_SECRET`: cualquier string para desarrollo local.
-- `CLAUDE_API_KEY`, `SMTP_*`: pídemelos cuando los necesites (solo hacen falta para probar la IA o el envío de correos).
+- `CLAUDE_API_KEY`, `SMTP_*`: pídemelos cuando los necesites. **Si faltan, la app igual funciona** — los correos y la generación de informes con IA fallan en silencio con un `WARN` en el log, no tumban la petición (ver sección de correos abajo).
+- `FRONTEND_URL`: para armar el link de continuación de la encuesta (`{FRONTEND_URL}/encuesta/{token}`). En local déjalo como está.
+- `ADMIN_EMAIL`: a quién avisar cuando se registra una empresa nueva. Opcional — si queda vacío, simplemente no se manda ese aviso.
 
 ## 3. Generar el cliente de Prisma
 
@@ -94,6 +96,19 @@ El banco de 292 preguntas trae, además de las de escala/cumplimiento:
 - **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes) y una sobre sindicato. Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
 - **22 gates reales**: una pregunta se oculta (`gateTipo = OCULTAR_SI`) si la respuesta de `preguntaCondicion` está en `gateValores` — ej. si contestaste "No existe" (1) a "¿Existen descriptores de cargo?", se ocultan las 3 preguntas de detalle de esos descriptores. `GET /encuestas/:token/progreso` ya filtra por esto (solo devuelve preguntas visibles) y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta.
 
+## Correos
+
+`CorreosService` nunca lanza si el envío falla (SMTP no configurado, credenciales inválidas, etc.) — registra un `WARN` y sigue. Es a propósito: un correo es un efecto secundario, no debería tumbar la creación de una empresa o el cálculo del puntaje de un diagnóstico.
+
+- `avisoFormularioCompletado` — al administrador (`ADMIN_EMAIL`), cuando se registra una empresa nueva.
+- `avisoLinkContinuacion` — al cliente, al iniciar un diagnóstico (`POST /encuestas/iniciar`). Es la única forma de retomar la encuesta si se pierde el token — no hay endpoint de "recuperar por RUT/correo".
+- `avisoEncuestaCompletada` — al cliente, cuando termina el diagnóstico.
+
+`EncuestasService.finalizar()` tiene el mismo criterio con la generación del Informe Ejecutivo: si Claude falla (ej. sin `CLAUDE_API_KEY` real todavía), el diagnóstico igual queda `COMPLETADO` con su puntaje — el informe se puede generar después desde `/informes`.
+
 ## Pendiente conocido
 
 - Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
+- `ClienteSuite` no tiene service ni controller — nada lo crea vía API todavía (bloquea probar Marco Estratégico end-to-end sin insertarlo a mano).
+- `Usuario` no tiene endpoint de creación — solo existe `/auth/login`.
+- `Solicitud` (Plan de Acción / Acompañamiento) no tiene service ni controller.

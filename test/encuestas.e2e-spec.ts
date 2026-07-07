@@ -31,6 +31,7 @@ describe('Flujo de encuesta (e2e)', () => {
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+    avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeAll(async () => {
@@ -243,6 +244,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+    avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeAll(async () => {

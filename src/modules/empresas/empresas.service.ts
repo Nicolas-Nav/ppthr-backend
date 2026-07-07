@@ -1,13 +1,29 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CorreosService } from '../correos/correos.service';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 
 @Injectable()
 export class EmpresasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly correosService: CorreosService,
+    private readonly configService: ConfigService,
+  ) {}
 
-  create(dto: CreateEmpresaDto) {
-    return this.prisma.empresa.create({ data: dto });
+  async create(dto: CreateEmpresaDto) {
+    const empresa = await this.prisma.empresa.create({ data: dto });
+
+    const adminEmail = this.configService.get<string>('app.adminEmail');
+    if (adminEmail) {
+      await this.correosService.avisoFormularioCompletado(
+        adminEmail,
+        empresa.razonSocial,
+      );
+    }
+
+    return empresa;
   }
 
   findAll() {
