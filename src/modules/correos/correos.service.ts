@@ -17,7 +17,10 @@ export class CorreosService {
     });
   }
 
-  async avisoFormularioCompletado(correoAdmin: string, empresaNombre: string) {
+  async avisoFormularioCompletado(
+    correoAdmin: string,
+    empresaNombre: string,
+  ): Promise<nodemailer.SentMessageInfo> {
     return this.transporter.sendMail({
       to: correoAdmin,
       subject: `Nueva empresa registrada: ${empresaNombre}`,
@@ -25,7 +28,10 @@ export class CorreosService {
     });
   }
 
-  async avisoEncuestaCompletada(correoCliente: string, empresaNombre: string) {
+  async avisoEncuestaCompletada(
+    correoCliente: string,
+    empresaNombre: string,
+  ): Promise<nodemailer.SentMessageInfo> {
     return this.transporter.sendMail({
       to: correoCliente,
       subject: 'Tu Informe Ejecutivo de PPT HR está listo',

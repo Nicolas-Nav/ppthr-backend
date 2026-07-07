@@ -1,4 +1,11 @@
-import { Controller, Param, ParseIntPipe, Patch, Post, Res } from '@nestjs/common';
+import {
+  Controller,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { InformesService } from './informes.service';
 

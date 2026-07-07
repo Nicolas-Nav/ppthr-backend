@@ -12,7 +12,10 @@ export class EncuestasController {
   }
 
   @Post(':token/respuestas')
-  guardarRespuesta(@Param('token') token: string, @Body() dto: GuardarRespuestaDto) {
+  guardarRespuesta(
+    @Param('token') token: string,
+    @Body() dto: GuardarRespuestaDto,
+  ) {
     return this.encuestasService.guardarRespuesta(token, dto);
   }
 

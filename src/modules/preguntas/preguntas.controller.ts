@@ -7,6 +7,8 @@ export class PreguntasController {
 
   @Get()
   findAll(@Query('dimension') dimension?: string) {
-    return dimension ? this.preguntasService.findByDimension(dimension) : this.preguntasService.findAll();
+    return dimension
+      ? this.preguntasService.findByDimension(dimension)
+      : this.preguntasService.findAll();
   }
 }

@@ -11,22 +11,33 @@ export class EncuestasService {
   }
 
   private async getDiagnosticoPorToken(token: string) {
-    const diagnostico = await this.prisma.diagnostico.findUnique({ where: { tokenContinuacion: token } });
+    const diagnostico = await this.prisma.diagnostico.findUnique({
+      where: { tokenContinuacion: token },
+    });
     if (!diagnostico) throw new NotFoundException('Diagnóstico no encontrado');
     return diagnostico;
   }
 
   async guardarRespuesta(token: string, dto: GuardarRespuestaDto) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
-    const pregunta = await this.prisma.pregunta.findUniqueOrThrow({ where: { id: dto.preguntaId } });
+    const pregunta = await this.prisma.pregunta.findUniqueOrThrow({
+      where: { id: dto.preguntaId },
+    });
 
     const esBrecha =
-      (dto.valorEscala !== undefined && dto.valorEscala <= 2) || dto.valorCumplimiento === 'NO_CUMPLE';
+      (dto.valorEscala !== undefined && dto.valorEscala <= 2) ||
+      dto.valorCumplimiento === 'NO_CUMPLE';
     const esFortaleza =
-      (dto.valorEscala !== undefined && dto.valorEscala >= 4) || dto.valorCumplimiento === 'CUMPLE';
+      (dto.valorEscala !== undefined && dto.valorEscala >= 4) ||
+      dto.valorCumplimiento === 'CUMPLE';
 
     return this.prisma.respuestaDiagnostico.upsert({
-      where: { diagnosticoId_preguntaId: { diagnosticoId: diagnostico.id, preguntaId: dto.preguntaId } },
+      where: {
+        diagnosticoId_preguntaId: {
+          diagnosticoId: diagnostico.id,
+          preguntaId: dto.preguntaId,
+        },
+      },
       create: {
         diagnosticoId: diagnostico.id,
         preguntaId: dto.preguntaId,
@@ -47,7 +58,9 @@ export class EncuestasService {
 
   async obtenerProgreso(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
-    return this.prisma.respuestaDiagnostico.findMany({ where: { diagnosticoId: diagnostico.id } });
+    return this.prisma.respuestaDiagnostico.findMany({
+      where: { diagnosticoId: diagnostico.id },
+    });
   }
 
   // TODO: al completar la encuesta, calcular DimensionResultado y madurezGlobalPct
