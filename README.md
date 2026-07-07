@@ -59,7 +59,7 @@ Queda escuchando en `http://localhost:3001` (ver `PORT` en `.env`).
 
 ```
 src/
-  modules/        lógica de negocio (empresas, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos)
+  modules/        lógica de negocio (empresas, clientes-suite, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos)
   common/         guards, interceptors, filters y decorators compartidos
   config/         configuración de app y base de datos
   prisma/         schema.prisma + cliente de Prisma
@@ -82,7 +82,11 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Smoke test del flujo de encuesta
 
-`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite) y la revisión de coherencia con IA. Claude y Correos van mockeados en ambos (no gasta API real ni manda mail). Córrelos después de tocar `encuestas`, `informes`, `preguntas` o `marco-estrategico` para confirmar que no se rompió nada.
+`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite) y la revisión de coherencia con IA. `test/clientes-suite.e2e-spec.ts` cubre convertir una Empresa en ClienteSuite. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelos después de tocar cualquiera de esos módulos para confirmar que no se rompió nada.
+
+## Empresa → ClienteSuite
+
+`Empresa` es el lead (quien llena el formulario público); `ClienteSuite` es quien efectivamente contrató. `POST /clientes-suite { empresaId }` hace la conversión: copia razón social/RUT de la Empresa (contacto y correo se pueden pisar si cambiaron), y falla con 400 si esa empresa ya es ClienteSuite (relación 1:1, no se puede convertir dos veces). `GET /clientes-suite/:id` y `GET /clientes-suite/empresa/:empresaId` para consultarlo — este `id` es el que pide `/marco-estrategico/:clienteSuiteId`.
 
 ## Marco Estratégico
 
@@ -109,6 +113,8 @@ El banco de 292 preguntas trae, además de las de escala/cumplimiento:
 ## Pendiente conocido
 
 - Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
-- `ClienteSuite` no tiene service ni controller — nada lo crea vía API todavía (bloquea probar Marco Estratégico end-to-end sin insertarlo a mano).
 - `Usuario` no tiene endpoint de creación — solo existe `/auth/login`.
 - `Solicitud` (Plan de Acción / Acompañamiento) no tiene service ni controller.
+- Render real de PDF/PPTX/XLSX — hoy son documentos vacíos (stub), falta mapear `contenidoJson` a cada formato.
+- `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).
+- `PUT`/`PATCH`/`DELETE` de `Empresa` — hoy solo crear y leer.

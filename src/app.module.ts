@@ -10,6 +10,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsuariosModule } from './modules/usuarios/usuarios.module';
 import { CorreosModule } from './modules/correos/correos.module';
 import { MarcoEstrategicoModule } from './modules/marco-estrategico/marco-estrategico.module';
+import { ClientesSuiteModule } from './modules/clientes-suite/clientes-suite.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 
@@ -26,6 +27,7 @@ import databaseConfig from './config/database.config';
     UsuariosModule,
     CorreosModule,
     MarcoEstrategicoModule,
+    ClientesSuiteModule,
   ],
 })
 export class AppModule {}
