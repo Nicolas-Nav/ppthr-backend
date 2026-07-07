@@ -220,3 +220,113 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(correosMock.avisoEncuestaCompletada).toHaveBeenCalled();
   }, 15000);
 });
+
+// Test aislado y determinístico para el cálculo de madurezGlobalPct: replica
+// globalScore() del Motor real, que EXCLUYE la dimensión de Cumplimiento
+// Legal del promedio (se reporta aparte, no "promedia" con la gestión).
+describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let empresaId: number;
+
+  const claudeMock = {
+    generarInforme: jest.fn().mockResolvedValue({
+      content: [
+        { type: 'text', text: JSON.stringify({ resumenEjecutivo: 'ok' }) },
+      ],
+    }),
+  };
+  const correosMock = {
+    avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
+    avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+  };
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ClaudeService)
+      .useValue(claudeMock)
+      .overrideProvider(CorreosService)
+      .useValue(correosMock)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    if (empresaId) {
+      const diagnosticos = await prisma.diagnostico.findMany({
+        where: { empresaId },
+      });
+      const diagnosticoIds = diagnosticos.map((d) => d.id);
+      await prisma.respuestaDiagnostico.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.dimensionResultado.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.informeGenerado.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.diagnostico.deleteMany({ where: { empresaId } });
+      await prisma.empresa.delete({ where: { id: empresaId } });
+    }
+    await app.close();
+  });
+
+  it('promedia solo las dimensiones de gestión, no la legal', async () => {
+    const empresaRes = await request(app.getHttpServer())
+      .post('/empresas')
+      .send({
+        razonSocial: 'Smoke Test Global Score SpA',
+        rut: '76.999.888-2',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'qa2@smoketest.cl',
+        region: 'Metropolitana',
+      })
+      .expect(201);
+    empresaId = (empresaRes.body as { id: number }).id;
+
+    const diagRes = await request(app.getHttpServer())
+      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
+      .expect(201);
+    const token = (diagRes.body as { tokenContinuacion: string })
+      .tokenContinuacion;
+
+    // Marco Estratégico en el máximo (5 -> 100%).
+    const preguntaGestion = await prisma.pregunta.findFirstOrThrow({
+      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
+    });
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: preguntaGestion.id, valorEscala: 5 })
+      .expect(201);
+
+    // Cumplimiento Legal en el mínimo (NO_CUMPLE -> 0%). Si se incluyera en
+    // el promedio, el global bajaría a 50%; si se excluye, se queda en 100%.
+    const preguntaLegal = await prisma.pregunta.findFirstOrThrow({
+      where: { tipoRespuesta: 'CUMPLIMIENTO' },
+    });
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: preguntaLegal.id, valorCumplimiento: 'NO_CUMPLE' })
+      .expect(201);
+
+    const finalizarRes = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/finalizar`)
+      .expect(201);
+    const body = finalizarRes.body as { madurezGlobalPct: string | number };
+
+    expect(Number(body.madurezGlobalPct)).toBe(100);
+  }, 15000);
+});

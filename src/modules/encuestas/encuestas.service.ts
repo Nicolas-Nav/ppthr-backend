@@ -263,6 +263,9 @@ export class EncuestasService {
       const cumplimiento = delDimension.filter(
         (r) => r.valorCumplimiento !== null && r.valorCumplimiento !== 'NA',
       );
+      // La dimensión de Cumplimiento Legal es la única que usa valorCumplimiento
+      // (equivale a isDTk() en el Motor original) — se excluye del promedio global.
+      const esDimensionLegal = escala.length === 0 && cumplimiento.length > 0;
 
       let porcentaje = 0;
       if (escala.length > 0) {
@@ -277,7 +280,12 @@ export class EncuestasService {
         porcentaje = (cumple / cumplimiento.length) * 100;
       }
 
-      return { dimension, porcentaje, nivel: this.calcularNivel(porcentaje) };
+      return {
+        dimension,
+        porcentaje,
+        nivel: this.calcularNivel(porcentaje),
+        esDimensionLegal,
+      };
     });
 
     await this.prisma.dimensionResultado.deleteMany({
@@ -287,14 +295,20 @@ export class EncuestasService {
       await this.prisma.dimensionResultado.createMany({
         data: resultados.map((r) => ({
           diagnosticoId: diagnostico.id,
-          ...r,
+          dimension: r.dimension,
+          porcentaje: r.porcentaje,
+          nivel: r.nivel,
         })),
       });
     }
 
-    const madurezGlobalPct = resultados.length
-      ? resultados.reduce((suma, r) => suma + r.porcentaje, 0) /
-        resultados.length
+    // Igual que globalScore() del Motor: el promedio global de madurez
+    // considera solo las dimensiones de gestión, NO la legal (Cumplimiento
+    // Legal se reporta aparte, no "promedia" con lo demás).
+    const resultadosGestion = resultados.filter((r) => !r.esDimensionLegal);
+    const madurezGlobalPct = resultadosGestion.length
+      ? resultadosGestion.reduce((suma, r) => suma + r.porcentaje, 0) /
+        resultadosGestion.length
       : 0;
 
     const diagnosticoActualizado = await this.prisma.diagnostico.update({

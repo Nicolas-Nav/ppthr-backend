@@ -43,6 +43,8 @@ Si en algún momento alguien agrega una migración nueva al repo (carpeta `src/p
 npx prisma migrate deploy --schema=src/prisma/schema.prisma
 ```
 
+**Después de correr `migrate deploy` o `generate`, si tu editor te marca errores de tipos en propiedades que sabes que sí existen en el schema** (ej. "Property 'x' does not exist on type..."), es el TS Server de VS Code con caché vieja — por defecto VS Code no vigila cambios dentro de `node_modules`, que es donde Prisma escribe los tipos nuevos. El repo ya trae `.vscode/settings.json` con la excepción para que esto se actualice solo; si igual pasa, `Ctrl+Shift+P` → "TypeScript: Restart TS Server".
+
 ## 4. Levantar el servidor
 
 ```bash
