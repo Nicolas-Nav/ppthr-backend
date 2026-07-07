@@ -112,8 +112,9 @@ describe('Flujo de encuesta (e2e)', () => {
   });
 
   it('rechaza guardar valorCumplimiento en una pregunta de escala 1-5', async () => {
+    // Dimensión sin gates, para no interferir con el test de gates de más abajo.
     const pregunta = await prisma.pregunta.findFirstOrThrow({
-      where: { tipoRespuesta: 'ESCALA_1_5' },
+      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
     });
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
@@ -133,7 +134,7 @@ describe('Flujo de encuesta (e2e)', () => {
 
   it('guarda una respuesta de escala válida y la marca como brecha', async () => {
     const pregunta = await prisma.pregunta.findFirstOrThrow({
-      where: { tipoRespuesta: 'ESCALA_1_5' },
+      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
     });
     const res = await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
@@ -142,6 +143,68 @@ describe('Flujo de encuesta (e2e)', () => {
     const body = res.body as { esBrecha: boolean };
     expect(body.esBrecha).toBe(true);
   });
+
+  it('el gate real oculta y vuelve a mostrar preguntas dependientes', async () => {
+    const control = await prisma.pregunta.findFirstOrThrow({
+      where: {
+        dimension: 'Estructura Organizacional',
+        texto: '¿Existen descriptores/perfiles de cargo escritos?',
+      },
+    });
+    const dependientes = await prisma.pregunta.findMany({
+      where: { preguntaCondicionId: control.id },
+    });
+    expect(dependientes.length).toBe(3);
+
+    const idsDependientes = dependientes.map((d) => d.id);
+    const progresoAntes = await request(app.getHttpServer())
+      .get(`/encuestas/${token}/progreso`)
+      .expect(200);
+    const todasVisiblesAntes = (
+      progresoAntes.body as { dimensiones: { preguntas: { id: number }[] }[] }
+    ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
+    for (const id of idsDependientes) {
+      expect(todasVisiblesAntes).toContain(id);
+    }
+
+    // Responder "1" (No existe) en la pregunta de control oculta las 3 dependientes.
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: control.id, valorEscala: 1 })
+      .expect(201);
+
+    const progresoOculto = await request(app.getHttpServer())
+      .get(`/encuestas/${token}/progreso`)
+      .expect(200);
+    const visiblesOculto = (
+      progresoOculto.body as { dimensiones: { preguntas: { id: number }[] }[] }
+    ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
+    for (const id of idsDependientes) {
+      expect(visiblesOculto).not.toContain(id);
+    }
+
+    // No se puede responder una pregunta oculta por un gate.
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: idsDependientes[0], valorEscala: 3 })
+      .expect(400);
+
+    // Responder "5" (Consolidado) en la de control las vuelve a mostrar.
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: control.id, valorEscala: 5 })
+      .expect(201);
+
+    const progresoVisible = await request(app.getHttpServer())
+      .get(`/encuestas/${token}/progreso`)
+      .expect(200);
+    const visiblesDeNuevo = (
+      progresoVisible.body as { dimensiones: { preguntas: { id: number }[] }[] }
+    ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
+    for (const id of idsDependientes) {
+      expect(visiblesDeNuevo).toContain(id);
+    }
+  }, 15000);
 
   it('finaliza el diagnóstico, calcula el puntaje y dispara informe + correo', async () => {
     const res = await request(app.getHttpServer())
