@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Pregunta, RespuestaDiagnostico } from '@prisma/client';
@@ -11,14 +12,31 @@ import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 
 @Injectable()
 export class EncuestasService {
+  private readonly logger = new Logger(EncuestasService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly informesService: InformesService,
     private readonly correosService: CorreosService,
   ) {}
 
-  iniciar(empresaId: number) {
-    return this.prisma.diagnostico.create({ data: { empresaId } });
+  async iniciar(empresaId: number) {
+    const diagnostico = await this.prisma.diagnostico.create({
+      data: { empresaId },
+      include: { empresa: true },
+    });
+
+    // Único respaldo para retomar la encuesta si se pierde el token
+    // (no hay endpoint de "recuperar por RUT/correo").
+    await this.correosService.avisoLinkContinuacion(
+      diagnostico.empresa.correo,
+      diagnostico.empresa.razonSocial,
+      diagnostico.tokenContinuacion,
+    );
+
+    return this.prisma.diagnostico.findUniqueOrThrow({
+      where: { id: diagnostico.id },
+    });
   }
 
   private async getDiagnosticoPorToken(token: string) {
@@ -322,8 +340,21 @@ export class EncuestasService {
     });
 
     // Al completar: se genera el Informe Ejecutivo (gratis) y se avisa por correo,
-    // tal como lo describe el Brief Técnico (sección 7 y 11).
-    await this.informesService.generar(diagnosticoActualizado.id, 'EJECUTIVO');
+    // tal como lo describe el Brief Técnico (sección 7 y 11). El puntaje ya
+    // quedó guardado arriba — si Claude falla (ej. sin CLAUDE_API_KEY todavía),
+    // el diagnóstico igual se marca COMPLETADO; el informe se puede regenerar
+    // después desde /informes.
+    try {
+      await this.informesService.generar(
+        diagnosticoActualizado.id,
+        'EJECUTIVO',
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo generar el Informe Ejecutivo del diagnóstico ${diagnosticoActualizado.id}: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+
     await this.correosService.avisoEncuestaCompletada(
       diagnosticoActualizado.empresa.correo,
       diagnosticoActualizado.empresa.razonSocial,
