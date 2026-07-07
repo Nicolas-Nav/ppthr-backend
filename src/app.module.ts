@@ -9,6 +9,7 @@ import { ClaudeModule } from './modules/claude/claude.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsuariosModule } from './modules/usuarios/usuarios.module';
 import { CorreosModule } from './modules/correos/correos.module';
+import { MarcoEstrategicoModule } from './modules/marco-estrategico/marco-estrategico.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 
@@ -24,6 +25,7 @@ import databaseConfig from './config/database.config';
     AuthModule,
     UsuariosModule,
     CorreosModule,
+    MarcoEstrategicoModule,
   ],
 })
 export class AppModule {}
