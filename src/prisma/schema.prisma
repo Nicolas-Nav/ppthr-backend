@@ -239,6 +239,7 @@ model MarcoEstrategico {
   id              Int          @id @default(autoincrement())
   clienteSuiteId  Int          @unique
   clienteSuite    ClienteSuite @relation(fields: [clienteSuiteId], references: [id])
+  proposito       String? // el "por qué" de la empresa, más allá de la plata
   mision          String?
   vision          String?
   propuestaValor  String?
@@ -246,7 +247,15 @@ model MarcoEstrategico {
   valores         Json?
   objetivos       Json?
   estrategias     Json?
+  iniciativas     Json? // proyectos concretos (ej. "Implementar CRM")
   kpis            Json?
+  seguimiento     Json? // ritmo de revisión adoptado (ej. reunión semanal, comité trimestral)
+
+  // Puente Estrategia -> Personas: por cada objetivo, qué capacidades se
+  // necesitan y a qué módulo de RR.HH. alimentan, más la propuesta de valor
+  // al empleado (EVP). Forma: { map: { [objetivo]: { cap, areas[] } }, evp }
+  puenteRrhh      Json?
+
   ultimaEdicion   DateTime     @default(now())
 
   @@map("marco_estrategico")

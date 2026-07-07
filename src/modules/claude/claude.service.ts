@@ -5,6 +5,7 @@ import {
   PROMPT_INFORME_EJECUTIVO,
   PROMPT_HOJA_RUTA,
   PROMPT_CARTA_GANTT,
+  PROMPT_REVISION_MARCO_ESTRATEGICO,
 } from './claude.prompts';
 
 export type TipoPromptInforme = 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT';
@@ -35,6 +36,35 @@ export class ClaudeService {
       ],
     });
     return response;
+  }
+
+  // Revisión de coherencia del Marco Estratégico — responde texto plano,
+  // no JSON (ver el comentario de PROMPT_REVISION_MARCO_ESTRATEGICO).
+  async revisarMarcoEstrategico(datosMarco: Record<string, unknown>) {
+    const response = await this.client.messages.create({
+      model: 'claude-sonnet-5',
+      max_tokens: 1000,
+      system: PROMPT_REVISION_MARCO_ESTRATEGICO,
+      messages: [
+        {
+          role: 'user',
+          content: `Marco Estratégico en JSON:\n${JSON.stringify(datosMarco)}`,
+        },
+      ],
+    });
+    return response;
+  }
+
+  // Claude devuelve el contenido como un bloque "text" dentro de content[];
+  // este helper lo extrae de forma segura (usado por Informes y Marco Estratégico).
+  extraerTexto(response: Anthropic.Message): string {
+    const bloqueTexto = response.content.find(
+      (bloque): bloque is Anthropic.TextBlock => bloque.type === 'text',
+    );
+    if (!bloqueTexto) {
+      throw new Error('Claude no devolvió contenido de texto');
+    }
+    return bloqueTexto.text;
   }
 
   private getPromptSistema(tipo: TipoPromptInforme): string {

@@ -31,7 +31,7 @@ Rellena `.env` con:
 
 ## 3. Generar el cliente de Prisma
 
-La base de datos y sus 9 tablas **ya existen** en Aiven (compartida con el equipo), así que **no corras `prisma migrate dev`** — eso crearía una migración nueva innecesaria. Solo genera el cliente:
+La base de datos y sus tablas **ya existen** en Aiven (compartida con el equipo), así que **no corras `prisma migrate dev`** — eso crearía una migración nueva innecesaria. Solo genera el cliente:
 
 ```bash
 npx prisma generate --schema=src/prisma/schema.prisma
@@ -57,7 +57,7 @@ Queda escuchando en `http://localhost:3001` (ver `PORT` en `.env`).
 
 ```
 src/
-  modules/        lógica de negocio (empresas, encuestas, preguntas, informes, claude, auth, usuarios, correos)
+  modules/        lógica de negocio (empresas, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos)
   common/         guards, interceptors, filters y decorators compartidos
   config/         configuración de app y base de datos
   prisma/         schema.prisma + cliente de Prisma
@@ -80,7 +80,13 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Smoke test del flujo de encuesta
 
-`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelo después de tocar `encuestas`, `informes` o `preguntas` para confirmar que no se rompió nada.
+`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite) y la revisión de coherencia con IA. Claude y Correos van mockeados en ambos (no gasta API real ni manda mail). Córrelos después de tocar `encuestas`, `informes`, `preguntas` o `marco-estrategico` para confirmar que no se rompió nada.
+
+## Marco Estratégico
+
+`GET/PUT /marco-estrategico/:clienteSuiteId` — documento vivo 1:1 con `ClienteSuite`, el `PUT` crea la primera vez y actualiza después (nunca genera una fila nueva). Incluye `propósito`, `misión`, `visión`, `propuestaValor`, `foda`, `valores`, `objetivos`, `estrategias`, `iniciativas`, `kpis`, `seguimiento` y `puenteRrhh` (por cada objetivo, qué capacidades necesita y a qué módulo de RR.HH. alimenta, más la Propuesta de Valor al Empleado).
+
+`POST /marco-estrategico/revisar-ia` — recibe el borrador (no necesita estar guardado) y devuelve `{ review: string }` con una lectura de coherencia entre misión/visión/objetivos/KPIs, igual al contrato que ya espera `Marco-estrategico_v10.html` (`AI_ENDPOINT`).
 
 ## Preguntas factuales y gates
 

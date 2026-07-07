@@ -6,7 +6,6 @@ import {
 import PDFDocument from 'pdfkit';
 import PptxGenJS from 'pptxgenjs';
 import ExcelJS from 'exceljs';
-import type Anthropic from '@anthropic-ai/sdk';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
@@ -26,21 +25,12 @@ export class InformesService {
 
     const respuesta = await this.claudeService.generarInforme(tipo, contexto);
 
-    // Claude devuelve el JSON como texto dentro de un bloque "text";
-    // se parsea antes de guardarlo (contenidoJson es el reporte ya estructurado,
-    // no el envoltorio crudo de la API).
-    const bloqueTexto = respuesta.content.find(
-      (bloque): bloque is Anthropic.TextBlock => bloque.type === 'text',
-    );
-    if (!bloqueTexto) {
-      throw new InternalServerErrorException(
-        'Claude no devolvió contenido de texto',
-      );
-    }
-
+    // Claude devuelve el JSON como texto; se parsea antes de guardarlo
+    // (contenidoJson es el reporte ya estructurado, no el envoltorio crudo de la API).
     let contenidoJson: Prisma.InputJsonValue;
     try {
-      contenidoJson = JSON.parse(bloqueTexto.text) as Prisma.InputJsonValue;
+      const texto = this.claudeService.extraerTexto(respuesta);
+      contenidoJson = JSON.parse(texto) as Prisma.InputJsonValue;
     } catch {
       throw new InternalServerErrorException(
         'La respuesta de Claude no es JSON válido',

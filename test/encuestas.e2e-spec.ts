@@ -25,6 +25,8 @@ describe('Flujo de encuesta (e2e)', () => {
         { type: 'text', text: JSON.stringify({ resumenEjecutivo: 'ok' }) },
       ],
     }),
+    extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
+      respuesta.content.find((b) => b.type === 'text')?.text ?? '',
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
@@ -235,6 +237,8 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
         { type: 'text', text: JSON.stringify({ resumenEjecutivo: 'ok' }) },
       ],
     }),
+    extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
+      respuesta.content.find((b) => b.type === 'text')?.text ?? '',
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
