@@ -1,4 +1,4 @@
-import { PrismaClient, TipoRespuesta } from '@prisma/client';
+import { PrismaClient, TipoRespuesta, TipoFactual } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -11,6 +11,11 @@ interface ItemRaw {
   multa_utm?: string;
   art?: string;
   gravedad?: string;
+  factual?: true | 'select' | 'number';
+  hrkey?: string;
+  options?: string[];
+  nota?: string;
+  gate?: { q: number; show?: string[]; hide?: string[] };
 }
 
 interface ModuloRaw {
@@ -40,6 +45,13 @@ function parseMultaUtm(multaUtm?: string): {
   return { min: Number(match[1]), max: Number(match[2]) };
 }
 
+function tipoFactualDe(factual: ItemRaw['factual']): TipoFactual | null {
+  if (factual === 'select') return 'SELECCION';
+  if (factual === 'number') return 'NUMERICO';
+  if (factual === true) return 'BOOLEANO';
+  return null;
+}
+
 async function main() {
   const rawPath = path.join(__dirname, 'seed-data', 'preguntas.json');
   const data = JSON.parse(fs.readFileSync(rawPath, 'utf-8')) as Record<
@@ -49,31 +61,92 @@ async function main() {
 
   await prisma.pregunta.deleteMany();
 
+  // orden (dimension, ordenOriginal 0-based) -> id real en BD, para resolver
+  // "gate.q" (índice de la pregunta de control dentro del mismo módulo).
+  const idPorDimensionYOrden = new Map<string, number>();
+  // pendientes de gate: se resuelven en una segunda pasada, una vez que
+  // todas las preguntas del módulo ya tienen id.
+  const gatesPendientes: {
+    preguntaId: number;
+    dimension: string;
+    ordenControl: number;
+    gateTipo: 'MOSTRAR_SI' | 'OCULTAR_SI';
+    gateValores: string[];
+  }[] = [];
+
   for (const modulo of Object.values(data)) {
-    const tipoRespuesta: TipoRespuesta =
+    const dimension = limpiarEmojis(modulo.info.title);
+    const tipoRespuestaModulo: TipoRespuesta =
       modulo.info.fase === 'FDT' ? 'CUMPLIMIENTO' : 'ESCALA_1_5';
 
-    const preguntas = modulo.items.map((item, index) => {
+    for (const [index, item] of modulo.items.entries()) {
       const { min, max } = parseMultaUtm(item.multa_utm);
-      return {
-        dimension: limpiarEmojis(modulo.info.title),
-        subarea: limpiarEmojis(item.subarea),
-        texto: limpiarEmojis(item.pregunta),
-        tipoRespuesta,
-        orden: index + 1,
-        articuloLegal: item.art ?? null,
-        gravedad: item.gravedad ?? null,
-        multaUtmMin: min,
-        multaUtmMax: max,
-      };
-    });
+      const tipoFactual = tipoFactualDe(item.factual);
 
-    await prisma.pregunta.createMany({ data: preguntas });
-    console.log(`${modulo.info.title}: ${preguntas.length} preguntas`);
+      const pregunta = await prisma.pregunta.create({
+        data: {
+          dimension,
+          subarea: limpiarEmojis(item.subarea),
+          texto: limpiarEmojis(item.pregunta),
+          tipoRespuesta: tipoFactual ? 'FACTUAL' : tipoRespuestaModulo,
+          orden: index + 1,
+          articuloLegal: item.art ?? null,
+          gravedad: item.gravedad ?? null,
+          multaUtmMin: min,
+          multaUtmMax: max,
+          tipoFactual,
+          opciones: item.options?.map(limpiarEmojis) ?? [],
+          hrkey: item.hrkey ?? null,
+          nota: item.nota ? limpiarEmojis(item.nota) : null,
+        },
+      });
+
+      idPorDimensionYOrden.set(`${dimension}::${index}`, pregunta.id);
+
+      if (item.gate) {
+        gatesPendientes.push({
+          preguntaId: pregunta.id,
+          dimension,
+          ordenControl: item.gate.q,
+          gateTipo: item.gate.show ? 'MOSTRAR_SI' : 'OCULTAR_SI',
+          gateValores: item.gate.show ?? item.gate.hide ?? [],
+        });
+      }
+    }
+
+    console.log(`${modulo.info.title}: ${modulo.items.length} preguntas`);
+  }
+
+  for (const gate of gatesPendientes) {
+    const preguntaCondicionId = idPorDimensionYOrden.get(
+      `${gate.dimension}::${gate.ordenControl}`,
+    );
+    if (!preguntaCondicionId) {
+      console.warn(
+        `No se encontró la pregunta de control para el gate de la pregunta ${gate.preguntaId} (dimension=${gate.dimension}, q=${gate.ordenControl})`,
+      );
+      continue;
+    }
+    await prisma.pregunta.update({
+      where: { id: gate.preguntaId },
+      data: {
+        preguntaCondicionId,
+        gateTipo: gate.gateTipo,
+        gateValores: gate.gateValores,
+      },
+    });
   }
 
   const total = await prisma.pregunta.count();
-  console.log(`\nTotal cargado: ${total} preguntas`);
+  const conGate = await prisma.pregunta.count({
+    where: { preguntaCondicionId: { not: null } },
+  });
+  const factuales = await prisma.pregunta.count({
+    where: { tipoRespuesta: 'FACTUAL' },
+  });
+  console.log(
+    `\nTotal cargado: ${total} preguntas (${conGate} con gate, ${factuales} factuales)`,
+  );
 }
 
 main()

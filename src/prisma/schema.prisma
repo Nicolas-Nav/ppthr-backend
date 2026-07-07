@@ -23,12 +23,24 @@ enum EstadoDiagnostico {
 enum TipoRespuesta {
   ESCALA_1_5
   CUMPLIMIENTO
+  FACTUAL // pregunta de perfil (no puntúa): booleana, selección o numérica
 }
 
 enum ValorCumplimiento {
   CUMPLE
   NO_CUMPLE
   NA
+}
+
+enum TipoFactual {
+  BOOLEANO  // Sí / No / N/A (ej. "¿tiene sindicato?")
+  SELECCION // dropdown de opciones fijas (ej. cargo que lidera RR.HH.)
+  NUMERICO  // valor numérico (ej. dotación del área de RR.HH.)
+}
+
+enum GateTipo {
+  MOSTRAR_SI // visible solo si la respuesta de control está en gateValores
+  OCULTAR_SI // oculta si la respuesta de control está en gateValores
 }
 
 enum TipoInforme {
@@ -109,6 +121,23 @@ model Pregunta {
   multaUtmMin    Int?
   multaUtmMax    Int?
 
+  // Preguntas de perfil (tipoRespuesta = FACTUAL): no puntúan, se usan para
+  // dimensionar al cliente (ej. cargo que lidera RR.HH., dotación del área)
+  // y, en algunos casos, como control de gates.
+  tipoFactual  TipoFactual?
+  opciones     String[]     @default([]) // solo si tipoFactual = SELECCION
+  hrkey        String? // identificador corto para futuros cálculos de dimensionamiento de RR.HH.
+  nota         String? // aclaración legal opcional a mostrar en la UI
+
+  // Gate / pregunta condicional: esta pregunta se muestra u oculta según la
+  // respuesta de "preguntaCondicion" (ver gateTipo + gateValores).
+  // Todo null = pregunta siempre visible (caso por defecto, 270 de 292).
+  preguntaCondicionId    Int?
+  preguntaCondicion      Pregunta?  @relation("GatePregunta", fields: [preguntaCondicionId], references: [id])
+  gateTipo               GateTipo?
+  gateValores            String[]   @default([])
+  preguntasDependientes  Pregunta[] @relation("GatePregunta")
+
   respuestas     RespuestaDiagnostico[]
 
   @@map("preguntas")
@@ -122,6 +151,7 @@ model RespuestaDiagnostico {
   pregunta           Pregunta           @relation(fields: [preguntaId], references: [id])
   valorEscala        Int?
   valorCumplimiento  ValorCumplimiento?
+  valorFactual       String? // respuesta cruda de preguntas FACTUAL (booleana/selección/numérica)
   esBrecha           Boolean            @default(false)
   esFortaleza        Boolean            @default(false)
   dimension          String

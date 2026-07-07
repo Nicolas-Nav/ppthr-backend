@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Pregunta, RespuestaDiagnostico } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InformesService } from '../informes/informes.service';
 import { CorreosService } from '../correos/correos.service';
@@ -38,11 +39,59 @@ export class EncuestasService {
     });
   }
 
+  // Valor de una respuesta como texto comparable contra gateValores
+  // (siempre en minúsculas, tal como vienen los gates del banco de preguntas).
+  private valorComoTexto(respuesta: RespuestaDiagnostico): string | null {
+    if (respuesta.valorEscala !== null) return String(respuesta.valorEscala);
+    if (respuesta.valorCumplimiento !== null)
+      return respuesta.valorCumplimiento.toLowerCase();
+    if (respuesta.valorFactual !== null)
+      return respuesta.valorFactual.toLowerCase();
+    return null;
+  }
+
+  // Gates reales del banco de preguntas (22 de 292): una pregunta se
+  // muestra u oculta según la respuesta de su "preguntaCondicion".
+  // Sin respuesta de control todavía: OCULTAR_SI se mantiene visible
+  // (nada que ocultar aún) y MOSTRAR_SI se mantiene oculta.
+  private esPreguntaVisible(
+    pregunta: Pregunta,
+    respuestaControl: RespuestaDiagnostico | null,
+  ): boolean {
+    if (!pregunta.preguntaCondicionId || !pregunta.gateTipo) return true;
+
+    const valorControl = respuestaControl
+      ? this.valorComoTexto(respuestaControl)
+      : null;
+    const estaEnValores =
+      valorControl !== null &&
+      pregunta.gateValores.some((v) => v.toLowerCase() === valorControl);
+
+    return pregunta.gateTipo === 'OCULTAR_SI' ? !estaEnValores : estaEnValores;
+  }
+
   async guardarRespuesta(token: string, dto: GuardarRespuestaDto) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
     const pregunta = await this.prisma.pregunta.findUniqueOrThrow({
       where: { id: dto.preguntaId },
     });
+
+    if (pregunta.preguntaCondicionId) {
+      const respuestaControl =
+        await this.prisma.respuestaDiagnostico.findUnique({
+          where: {
+            diagnosticoId_preguntaId: {
+              diagnosticoId: diagnostico.id,
+              preguntaId: pregunta.preguntaCondicionId,
+            },
+          },
+        });
+      if (!this.esPreguntaVisible(pregunta, respuestaControl)) {
+        throw new BadRequestException(
+          'Esta pregunta no está disponible todavía (depende de otra respuesta)',
+        );
+      }
+    }
 
     if (pregunta.tipoRespuesta === 'ESCALA_1_5') {
       if (dto.valorEscala === undefined) {
@@ -50,19 +99,33 @@ export class EncuestasService {
           'Esta pregunta requiere valorEscala (1-5)',
         );
       }
-      if (dto.valorCumplimiento !== undefined) {
-        throw new BadRequestException(
-          'Esta pregunta no acepta valorCumplimiento',
-        );
+      if (
+        dto.valorCumplimiento !== undefined ||
+        dto.valorFactual !== undefined
+      ) {
+        throw new BadRequestException('Esta pregunta solo acepta valorEscala');
       }
-    } else {
+    } else if (pregunta.tipoRespuesta === 'CUMPLIMIENTO') {
       if (dto.valorCumplimiento === undefined) {
         throw new BadRequestException(
           'Esta pregunta requiere valorCumplimiento',
         );
       }
-      if (dto.valorEscala !== undefined) {
-        throw new BadRequestException('Esta pregunta no acepta valorEscala');
+      if (dto.valorEscala !== undefined || dto.valorFactual !== undefined) {
+        throw new BadRequestException(
+          'Esta pregunta solo acepta valorCumplimiento',
+        );
+      }
+    } else {
+      // FACTUAL: no puntúa, no genera brecha ni fortaleza.
+      if (dto.valorFactual === undefined) {
+        throw new BadRequestException('Esta pregunta requiere valorFactual');
+      }
+      if (
+        dto.valorEscala !== undefined ||
+        dto.valorCumplimiento !== undefined
+      ) {
+        throw new BadRequestException('Esta pregunta solo acepta valorFactual');
       }
     }
 
@@ -85,6 +148,7 @@ export class EncuestasService {
         preguntaId: dto.preguntaId,
         valorEscala: dto.valorEscala,
         valorCumplimiento: dto.valorCumplimiento,
+        valorFactual: dto.valorFactual,
         dimension: pregunta.dimension,
         esBrecha,
         esFortaleza,
@@ -92,15 +156,17 @@ export class EncuestasService {
       update: {
         valorEscala: dto.valorEscala,
         valorCumplimiento: dto.valorCumplimiento,
+        valorFactual: dto.valorFactual,
         esBrecha,
         esFortaleza,
       },
     });
   }
 
-  // Banco completo de 292 preguntas cruzado con lo ya respondido — permite
-  // retomar la encuesta pre-rellenada y mostrar el % de avance en vivo,
-  // global y por dimensión.
+  // Banco de preguntas VISIBLES (respeta los gates) cruzado con lo ya
+  // respondido — permite retomar la encuesta pre-rellenada y mostrar el
+  // % de avance en vivo, global y por dimensión. Las preguntas ocultas por
+  // un gate no cuentan en los totales ni se muestran.
   async obtenerProgreso(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
 
@@ -117,21 +183,29 @@ export class EncuestasService {
       respuestas.map((r) => [r.preguntaId, r]),
     );
 
-    const preguntasConEstado = preguntas.map((pregunta) => {
-      const respuesta = respuestaPorPregunta.get(pregunta.id);
-      return {
-        ...pregunta,
-        respondida: !!respuesta,
-        valorEscala: respuesta?.valorEscala ?? null,
-        valorCumplimiento: respuesta?.valorCumplimiento ?? null,
-      };
-    });
+    const preguntasVisibles = preguntas
+      .filter((pregunta) => {
+        const respuestaControl = pregunta.preguntaCondicionId
+          ? (respuestaPorPregunta.get(pregunta.preguntaCondicionId) ?? null)
+          : null;
+        return this.esPreguntaVisible(pregunta, respuestaControl);
+      })
+      .map((pregunta) => {
+        const respuesta = respuestaPorPregunta.get(pregunta.id);
+        return {
+          ...pregunta,
+          respondida: !!respuesta,
+          valorEscala: respuesta?.valorEscala ?? null,
+          valorCumplimiento: respuesta?.valorCumplimiento ?? null,
+          valorFactual: respuesta?.valorFactual ?? null,
+        };
+      });
 
     const porDimension = new Map<
       string,
       { total: number; respondidas: number }
     >();
-    for (const p of preguntasConEstado) {
+    for (const p of preguntasVisibles) {
       const acumulado = porDimension.get(p.dimension) ?? {
         total: 0,
         respondidas: 0,
@@ -147,12 +221,14 @@ export class EncuestasService {
         totalPreguntas: total,
         totalRespondidas: respondidas,
         porcentajeAvance: Math.round((respondidas / total) * 100),
-        preguntas: preguntasConEstado.filter((p) => p.dimension === dimension),
+        preguntas: preguntasVisibles.filter((p) => p.dimension === dimension),
       }),
     );
 
-    const totalPreguntas = preguntas.length;
-    const totalRespondidas = respuestas.length;
+    const totalPreguntas = preguntasVisibles.length;
+    const totalRespondidas = preguntasVisibles.filter(
+      (p) => p.respondida,
+    ).length;
 
     return {
       totalPreguntas,
@@ -173,6 +249,8 @@ export class EncuestasService {
   async finalizar(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
 
+    // Las preguntas FACTUAL no puntúan: nunca tienen valorEscala/valorCumplimiento,
+    // así que los filtros de abajo ya las excluyen del cálculo naturalmente.
     const respuestas = await this.prisma.respuestaDiagnostico.findMany({
       where: { diagnosticoId: diagnostico.id },
     });

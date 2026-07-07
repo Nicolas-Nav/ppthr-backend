@@ -78,9 +78,14 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Smoke test del flujo de encuesta
 
-`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → finaliza y calcula puntaje) y limpia los datos que crea al final. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelo después de tocar `encuestas`, `informes` o `preguntas` para confirmar que no se rompió nada.
+`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelo después de tocar `encuestas`, `informes` o `preguntas` para confirmar que no se rompió nada.
+
+## Preguntas factuales y gates
+
+El banco de 292 preguntas trae, además de las de escala/cumplimiento:
+- **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes) y una sobre sindicato. Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
+- **22 gates reales**: una pregunta se oculta (`gateTipo = OCULTAR_SI`) si la respuesta de `preguntaCondicion` está en `gateValores` — ej. si contestaste "No existe" (1) a "¿Existen descriptores de cargo?", se ocultan las 3 preguntas de detalle de esos descriptores. `GET /encuestas/:token/progreso` ya filtra por esto (solo devuelve preguntas visibles) y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta.
 
 ## Pendiente conocido
 
 - Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
-- Preguntas condicionales / gates (saltar preguntas según respuestas previas) — pendiente de diseño.
