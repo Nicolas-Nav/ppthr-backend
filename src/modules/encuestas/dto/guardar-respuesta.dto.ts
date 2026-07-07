@@ -3,7 +3,7 @@ import { ValorCumplimiento } from '@prisma/client';
 
 export class GuardarRespuestaDto {
   @IsInt()
-  preguntaId: number;
+  preguntaId!: number;
 
   @IsOptional()
   @IsInt()
