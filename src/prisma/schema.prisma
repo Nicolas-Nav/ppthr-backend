@@ -74,11 +74,13 @@ model Empresa {
   tamano         String
   sector         String
   rubro          String
-  nTrabajadores  Int
-  contacto       String
-  correo         String
-  region         String
-  createdAt      DateTime @default(now())
+  nTrabajadores     Int
+  contacto          String
+  correo            String
+  telefono          String?
+  areaServicio      String?
+  industriaCliente  String?
+  createdAt         DateTime @default(now())
 
   diagnosticos   Diagnostico[]
   solicitudes    Solicitud[]
