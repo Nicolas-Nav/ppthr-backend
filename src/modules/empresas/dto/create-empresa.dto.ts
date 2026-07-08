@@ -1,4 +1,11 @@
-import { IsEmail, IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import {
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class CreateEmpresaDto {
   @IsString()
@@ -32,7 +39,15 @@ export class CreateEmpresaDto {
   @IsEmail()
   correo!: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  region!: string;
+  telefono?: string;
+
+  @IsOptional()
+  @IsString()
+  areaServicio?: string;
+
+  @IsOptional()
+  @IsString()
+  industriaCliente?: string;
 }

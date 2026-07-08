@@ -36,7 +36,7 @@ describe('Clientes Suite (e2e)', () => {
         nTrabajadores: 5,
         contacto: 'QA Bot',
         correo: 'qa4@smoketest.cl',
-        region: 'Metropolitana',
+        telefono: '+56 9 1234 5678',
       });
     empresaId = (empresaRes.body as { id: number }).id;
   }, 15000);

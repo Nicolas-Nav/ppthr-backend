@@ -55,7 +55,7 @@ describe('Marco Estratégico (e2e)', () => {
         nTrabajadores: 5,
         contacto: 'QA Bot',
         correo: 'qa3@smoketest.cl',
-        region: 'Metropolitana',
+        telefono: '+56 9 1234 5678',
       });
     empresaId = (empresaRes.body as { id: number }).id;
 

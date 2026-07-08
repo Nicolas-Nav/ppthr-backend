@@ -51,7 +51,7 @@ describe('Flujo de encuesta (e2e)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
-  });
+  }, 15000);
 
   afterAll(async () => {
     if (empresaId) {
@@ -86,7 +86,7 @@ describe('Flujo de encuesta (e2e)', () => {
         nTrabajadores: 5,
         contacto: 'QA Bot',
         correo: 'qa@smoketest.cl',
-        region: 'Metropolitana',
+        telefono: '+56 9 1234 5678',
       })
       .expect(201);
     empresaId = (res.body as { id: number }).id;
@@ -263,7 +263,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     );
     await app.init();
     prisma = app.get(PrismaService);
-  });
+  }, 15000);
 
   afterAll(async () => {
     if (empresaId) {
@@ -298,7 +298,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
         nTrabajadores: 5,
         contacto: 'QA Bot',
         correo: 'qa2@smoketest.cl',
-        region: 'Metropolitana',
+        telefono: '+56 9 1234 5678',
       })
       .expect(201);
     empresaId = (empresaRes.body as { id: number }).id;
