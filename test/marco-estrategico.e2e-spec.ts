@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
+import { crearUsuarioYLoguear } from './utils/auth-helper';
 
 // Smoke test del módulo Marco Estratégico: guardar/leer (1:1 con ClienteSuite,
 // se actualiza en vez de crear una fila nueva) y la revisión de coherencia
@@ -15,6 +16,10 @@ describe('Marco Estratégico (e2e)', () => {
   let prisma: PrismaService;
   let empresaId: number;
   let clienteSuiteId: number;
+  let adminToken: string;
+  let empresaToken: string;
+  const adminCorreo = 'admin-marco-smoke@ppthr.cl';
+  const empresaCorreo = 'empresa-marco-smoke@ppthr.cl';
 
   const claudeMock = {
     revisarMarcoEstrategico: jest.fn().mockResolvedValue({
@@ -43,6 +48,7 @@ describe('Marco Estratégico (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
       .post('/empresas')
@@ -61,24 +67,35 @@ describe('Marco Estratégico (e2e)', () => {
 
     const clienteSuiteRes = await request(app.getHttpServer())
       .post('/clientes-suite')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ empresaId });
     clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
+
+    empresaToken = await crearUsuarioYLoguear(
+      app,
+      empresaCorreo,
+      'EMPRESA',
+      clienteSuiteId,
+    );
   }, 15000);
 
   afterAll(async () => {
     if (clienteSuiteId) {
       await prisma.marcoEstrategico.deleteMany({ where: { clienteSuiteId } });
+      await prisma.usuario.deleteMany({ where: { clienteSuiteId } });
       await prisma.clienteSuite.delete({ where: { id: clienteSuiteId } });
     }
     if (empresaId) {
       await prisma.empresa.delete({ where: { id: empresaId } });
     }
+    await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });
     await app.close();
   });
 
   it('no hay Marco Estratégico todavía para este cliente', async () => {
     await request(app.getHttpServer())
       .get(`/marco-estrategico/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
       .expect(200);
     const registro = await prisma.marcoEstrategico.findUnique({
       where: { clienteSuiteId },
@@ -86,9 +103,17 @@ describe('Marco Estratégico (e2e)', () => {
     expect(registro).toBeNull();
   });
 
+  it('rechaza acceso de un EMPRESA a otro ClienteSuite que no es el suyo', async () => {
+    await request(app.getHttpServer())
+      .get(`/marco-estrategico/${clienteSuiteId + 999999}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .expect(403);
+  });
+
   it('crea el Marco Estratégico con los campos nuevos (propósito, puenteRrhh)', async () => {
     const res = await request(app.getHttpServer())
       .put(`/marco-estrategico/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
       .send({
         proposito: 'Ayudar a que las pymes profesionalicen su gestión',
         mision: 'Ofrecemos diagnóstico y acompañamiento de RR.HH. a pymes',
@@ -116,6 +141,7 @@ describe('Marco Estratégico (e2e)', () => {
   it('actualiza (no duplica) al guardar de nuevo', async () => {
     await request(app.getHttpServer())
       .put(`/marco-estrategico/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
       .send({ vision: 'Visión actualizada' })
       .expect(200);
 
@@ -132,6 +158,7 @@ describe('Marco Estratégico (e2e)', () => {
   it('revisa coherencia con IA y devuelve { review }', async () => {
     const res = await request(app.getHttpServer())
       .post('/marco-estrategico/revisar-ia')
+      .set('Authorization', `Bearer ${empresaToken}`)
       .send({
         mision: 'Ofrecemos diagnóstico...',
         objetivos: ['Subir ventas 20%'],
@@ -148,6 +175,7 @@ describe('Marco Estratégico (e2e)', () => {
     );
     const res = await request(app.getHttpServer())
       .post('/marco-estrategico/revisar-ia')
+      .set('Authorization', `Bearer ${empresaToken}`)
       .send({ mision: 'Ofrecemos diagnóstico...' })
       .expect(201);
     const body = res.body as { review: string };

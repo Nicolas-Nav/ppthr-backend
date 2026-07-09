@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { crearUsuarioYLoguear } from './utils/auth-helper';
 
 // Smoke test de creación de usuarios (admin/empresa) y login. Corre contra
 // Aiven y limpia los datos que crea al final.
@@ -12,6 +13,8 @@ describe('Usuarios (e2e)', () => {
   let prisma: PrismaService;
   let empresaId: number;
   let clienteSuiteId: number;
+  let bootstrapToken: string;
+  const bootstrapCorreo = 'bootstrap-admin-usuarios-smoke@ppthr.cl';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -24,6 +27,7 @@ describe('Usuarios (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    bootstrapToken = await crearUsuarioYLoguear(app, bootstrapCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
       .post('/empresas')
@@ -42,6 +46,7 @@ describe('Usuarios (e2e)', () => {
 
     const clienteSuiteRes = await request(app.getHttpServer())
       .post('/clientes-suite')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({ empresaId });
     clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
   }, 15000);
@@ -49,7 +54,13 @@ describe('Usuarios (e2e)', () => {
   afterAll(async () => {
     await prisma.usuario.deleteMany({
       where: {
-        correo: { in: ['admin-smoke@ppthr.cl', 'empresa-smoke@ppthr.cl'] },
+        correo: {
+          in: [
+            bootstrapCorreo,
+            'admin-smoke@ppthr.cl',
+            'empresa-smoke@ppthr.cl',
+          ],
+        },
       },
     });
     if (clienteSuiteId) {
@@ -61,9 +72,22 @@ describe('Usuarios (e2e)', () => {
     await app.close();
   });
 
+  it('rechaza crear usuario sin token', async () => {
+    await request(app.getHttpServer())
+      .post('/usuarios')
+      .send({
+        nombre: 'Sin Token',
+        correo: 'sin-token-smoke@ppthr.cl',
+        password: 'password123',
+        rol: 'ADMIN',
+      })
+      .expect(401);
+  });
+
   it('crea un usuario ADMIN sin clienteSuiteId, sin devolver passwordHash', async () => {
     const res = await request(app.getHttpServer())
       .post('/usuarios')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({
         nombre: 'Admin Smoke',
         correo: 'admin-smoke@ppthr.cl',
@@ -80,6 +104,7 @@ describe('Usuarios (e2e)', () => {
   it('rechaza un ADMIN con clienteSuiteId', async () => {
     await request(app.getHttpServer())
       .post('/usuarios')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({
         nombre: 'X',
         correo: 'x-smoke@ppthr.cl',
@@ -93,6 +118,7 @@ describe('Usuarios (e2e)', () => {
   it('rechaza un EMPRESA sin clienteSuiteId', async () => {
     await request(app.getHttpServer())
       .post('/usuarios')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({
         nombre: 'Y',
         correo: 'y-smoke@ppthr.cl',
@@ -105,6 +131,7 @@ describe('Usuarios (e2e)', () => {
   it('crea un usuario EMPRESA con clienteSuiteId', async () => {
     const res = await request(app.getHttpServer())
       .post('/usuarios')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({
         nombre: 'Empresa Smoke',
         correo: 'empresa-smoke@ppthr.cl',
@@ -120,6 +147,7 @@ describe('Usuarios (e2e)', () => {
   it('rechaza correo duplicado', async () => {
     await request(app.getHttpServer())
       .post('/usuarios')
+      .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({
         nombre: 'Duplicado',
         correo: 'admin-smoke@ppthr.cl',
@@ -143,5 +171,23 @@ describe('Usuarios (e2e)', () => {
       .post('/auth/login')
       .send({ correo: 'admin-smoke@ppthr.cl', password: 'incorrecta' })
       .expect(401);
+  });
+
+  it('rechaza crear usuario con un token de rol EMPRESA (no ADMIN)', async () => {
+    const empresaToken = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'password123' })
+      .then((res) => (res.body as { accessToken: string }).accessToken);
+
+    await request(app.getHttpServer())
+      .post('/usuarios')
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .send({
+        nombre: 'Otro',
+        correo: 'otro-smoke@ppthr.cl',
+        password: 'password123',
+        rol: 'ADMIN',
+      })
+      .expect(403);
   });
 });

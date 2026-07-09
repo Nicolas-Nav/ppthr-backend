@@ -1,10 +1,23 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CrearClienteSuiteDto } from './dto/crear-cliente-suite.dto';
+import type { JwtPayload } from '../auth/jwt.strategy';
 
 @Injectable()
 export class ClientesSuiteService {
   constructor(private readonly prisma: PrismaService) {}
+
+  // Un usuario EMPRESA solo puede ver su propio ClienteSuite.
+  private assertPropietario(user: JwtPayload, clienteSuiteId: number) {
+    if (user.rol === 'EMPRESA' && user.clienteSuiteId !== clienteSuiteId) {
+      throw new ForbiddenException('No tienes acceso a este recurso');
+    }
+  }
 
   // Convierte una Empresa (lead) en ClienteSuite (empresa que contrató).
   // empresaId es único en ClienteSuite: una empresa se convierte una sola vez.
@@ -31,14 +44,21 @@ export class ClientesSuiteService {
     });
   }
 
-  findOne(id: number) {
+  async findOne(id: number, user: JwtPayload) {
+    this.assertPropietario(user, id);
     return this.prisma.clienteSuite.findUnique({
       where: { id },
       include: { empresa: true, usuarios: true, marcoEstrategico: true },
     });
   }
 
-  findByEmpresa(empresaId: number) {
-    return this.prisma.clienteSuite.findUnique({ where: { empresaId } });
+  async findByEmpresa(empresaId: number, user: JwtPayload) {
+    const clienteSuite = await this.prisma.clienteSuite.findUnique({
+      where: { empresaId },
+    });
+    if (!clienteSuite)
+      throw new NotFoundException('ClienteSuite no encontrado');
+    this.assertPropietario(user, clienteSuite.id);
+    return clienteSuite;
   }
 }

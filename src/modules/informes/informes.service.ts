@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -9,6 +10,7 @@ import ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
+import type { JwtPayload } from '../auth/jwt.strategy';
 
 @Injectable()
 export class InformesService {
@@ -55,11 +57,30 @@ export class InformesService {
   }
 
   // El .pdf/.pptx/.xlsx se arma al momento de la descarga, no se almacena.
-  async descargar(informeId: number) {
+  async descargar(informeId: number, user: JwtPayload) {
     const informe = await this.prisma.informeGenerado.findUnique({
       where: { id: informeId },
+      include: {
+        diagnostico: {
+          include: { empresa: { include: { clienteSuite: true } } },
+        },
+      },
     });
     if (!informe) throw new NotFoundException('Informe no encontrado');
+
+    if (user.rol === 'EMPRESA') {
+      const clienteSuiteId = informe.diagnostico.empresa.clienteSuite?.id;
+      if (clienteSuiteId !== user.clienteSuiteId) {
+        throw new ForbiddenException('No tienes acceso a este recurso');
+      }
+      // Hoja de Ruta y Carta Gantt son pagas: quedan en GENERADO hasta que
+      // el admin las activa (ver activar()). El Informe Ejecutivo se activa solo.
+      if (informe.estado !== 'ACTIVADO') {
+        throw new ForbiddenException(
+          'Este informe todavía no está disponible para descarga',
+        );
+      }
+    }
 
     switch (informe.tipo) {
       case 'EJECUTIVO':
