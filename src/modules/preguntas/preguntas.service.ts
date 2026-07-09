@@ -5,9 +5,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class PreguntasService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Ordenar por dimension (alfabético) rompe el orden real del Motor
+  // (Marco Estratégico -> ... -> Cumplimiento Legal). El id ya refleja ese
+  // orden porque el seed inserta las preguntas en la secuencia original.
   findAll() {
     return this.prisma.pregunta.findMany({
-      orderBy: [{ dimension: 'asc' }, { orden: 'asc' }],
+      orderBy: { id: 'asc' },
     });
   }
 
