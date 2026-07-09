@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { crearUsuarioYLoguear } from './utils/auth-helper';
 
 // Smoke test de la conversión Empresa (lead) -> ClienteSuite (contrató).
 // Corre contra Aiven y limpia los datos que crea al final.
@@ -12,6 +13,8 @@ describe('Clientes Suite (e2e)', () => {
   let prisma: PrismaService;
   let empresaId: number;
   let clienteSuiteId: number;
+  let adminToken: string;
+  const adminCorreo = 'admin-cs-smoke@ppthr.cl';
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -24,6 +27,7 @@ describe('Clientes Suite (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
       .post('/empresas')
@@ -48,12 +52,14 @@ describe('Clientes Suite (e2e)', () => {
     if (empresaId) {
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
     }
+    await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });
     await app.close();
   });
 
   it('convierte una empresa en ClienteSuite copiando sus datos', async () => {
     const res = await request(app.getHttpServer())
       .post('/clientes-suite')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ empresaId })
       .expect(201);
     const body = res.body as {
@@ -66,10 +72,18 @@ describe('Clientes Suite (e2e)', () => {
     expect(body.correo).toBe('qa4@smoketest.cl');
   });
 
+  it('rechaza crear sin token', async () => {
+    await request(app.getHttpServer())
+      .post('/clientes-suite')
+      .send({ empresaId })
+      .expect(401);
+  });
+
   it('permite pisar el contacto/correo al convertir', async () => {
     // No debería duplicar: la misma empresa ya tiene ClienteSuite del test anterior.
     await request(app.getHttpServer())
       .post('/clientes-suite')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ empresaId })
       .expect(400);
   });
@@ -77,6 +91,7 @@ describe('Clientes Suite (e2e)', () => {
   it('trae el ClienteSuite por id, con empresa/usuarios/marcoEstrategico', async () => {
     const res = await request(app.getHttpServer())
       .get(`/clientes-suite/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     const body = res.body as { empresa: { id: number }; usuarios: unknown[] };
     expect(body.empresa.id).toBe(empresaId);
@@ -86,6 +101,7 @@ describe('Clientes Suite (e2e)', () => {
   it('trae el ClienteSuite por empresaId', async () => {
     const res = await request(app.getHttpServer())
       .get(`/clientes-suite/empresa/${empresaId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     const body = res.body as { id: number };
     expect(body.id).toBe(clienteSuiteId);

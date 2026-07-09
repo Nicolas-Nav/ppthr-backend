@@ -5,15 +5,24 @@ import {
   Patch,
   Post,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { InformesService } from './informes.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { JwtPayload } from '../auth/jwt.strategy';
 
 @Controller('informes')
+@UseGuards(JwtAuthGuard)
 export class InformesController {
   constructor(private readonly informesService: InformesService) {}
 
   @Post('diagnostico/:diagnosticoId/:tipo')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
   generar(
     @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
     @Param('tipo') tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
@@ -22,13 +31,19 @@ export class InformesController {
   }
 
   @Patch(':id/activar')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
   activar(@Param('id', ParseIntPipe) id: number) {
     return this.informesService.activar(id);
   }
 
   @Post(':id/descargar')
-  async descargar(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
-    const archivo = await this.informesService.descargar(id);
+  async descargar(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+    @Res() res: Response,
+  ) {
+    const archivo = await this.informesService.descargar(id, user);
     res.send(archivo);
   }
 }
