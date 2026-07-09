@@ -50,4 +50,8 @@ export class CreateEmpresaDto {
   @IsOptional()
   @IsString()
   industriaCliente?: string;
+
+  @IsOptional()
+  @IsString()
+  region?: string;
 }
