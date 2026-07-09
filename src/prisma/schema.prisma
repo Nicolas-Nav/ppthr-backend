@@ -43,6 +43,11 @@ enum GateTipo {
   OCULTAR_SI // oculta si la respuesta de control está en gateValores
 }
 
+enum EstiloEscala {
+  UNO_A_CINCO    // slider/escala continua 1-5 (valorEscala 1..5)
+  SI_PARCIAL_NO  // 3 botones Sí/Parcial/No, mismo storage: Sí=5, Parcial=3, No=0
+}
+
 enum TipoInforme {
   EJECUTIVO
   HOJA_RUTA
@@ -118,6 +123,10 @@ model Pregunta {
   subarea        String
   texto          String
   tipoRespuesta  TipoRespuesta
+  // Solo aplica si tipoRespuesta = ESCALA_1_5: distingue el slider 1-5 clásico
+  // de las preguntas Sí/Parcial/No (que guardan en la misma columna valorEscala,
+  // restringidas a 0/3/5 — ver EncuestasService.guardarRespuesta()).
+  estiloEscala   EstiloEscala?
   orden          Int
   articuloLegal  String?
   gravedad       String?
@@ -134,7 +143,7 @@ model Pregunta {
 
   // Gate / pregunta condicional: esta pregunta se muestra u oculta según la
   // respuesta de "preguntaCondicion" (ver gateTipo + gateValores).
-  // Todo null = pregunta siempre visible (caso por defecto, 270 de 292).
+  // Todo null = pregunta siempre visible (caso por defecto, 133 de 194).
   preguntaCondicionId    Int?
   preguntaCondicion      Pregunta?  @relation("GatePregunta", fields: [preguntaCondicionId], references: [id])
   gateTipo               GateTipo?
