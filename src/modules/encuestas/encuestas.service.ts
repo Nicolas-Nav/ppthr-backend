@@ -68,7 +68,7 @@ export class EncuestasService {
     return null;
   }
 
-  // Gates reales del banco de preguntas (22 de 292): una pregunta se
+  // Gates reales del banco de preguntas (61 de 194): una pregunta se
   // muestra u oculta según la respuesta de su "preguntaCondicion".
   // Sin respuesta de control todavía: OCULTAR_SI se mantiene visible
   // (nada que ocultar aún) y MOSTRAR_SI se mantiene oculta.
@@ -122,6 +122,15 @@ export class EncuestasService {
         dto.valorFactual !== undefined
       ) {
         throw new BadRequestException('Esta pregunta solo acepta valorEscala');
+      }
+      // SI_PARCIAL_NO reusa la columna valorEscala pero con solo 3 valores
+      // posibles (No=0, Parcial=3, Sí=5) — igual que en el HTML original.
+      const valoresValidos =
+        pregunta.estiloEscala === 'SI_PARCIAL_NO' ? [0, 3, 5] : [1, 2, 3, 4, 5];
+      if (!valoresValidos.includes(dto.valorEscala)) {
+        throw new BadRequestException(
+          `Esta pregunta solo acepta valorEscala en [${valoresValidos.join(', ')}]`,
+        );
       }
     } else if (pregunta.tipoRespuesta === 'CUMPLIMIENTO') {
       if (dto.valorCumplimiento === undefined) {
@@ -190,7 +199,7 @@ export class EncuestasService {
 
     const [preguntas, respuestas] = await Promise.all([
       this.prisma.pregunta.findMany({
-        orderBy: [{ dimension: 'asc' }, { orden: 'asc' }],
+        orderBy: { id: 'asc' },
       }),
       this.prisma.respuestaDiagnostico.findMany({
         where: { diagnosticoId: diagnostico.id },

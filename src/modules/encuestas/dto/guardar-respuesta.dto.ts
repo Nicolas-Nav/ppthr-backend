@@ -5,9 +5,12 @@ export class GuardarRespuestaDto {
   @IsInt()
   preguntaId!: number;
 
+  // 1-5 para estiloEscala UNO_A_CINCO, o 0/3/5 para SI_PARCIAL_NO (No/Parcial/Sí)
+  // — el rango exacto permitido se valida en el service según el estilo de
+  // cada pregunta.
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Min(0)
   @Max(5)
   valorEscala?: number;
 

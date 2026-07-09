@@ -16,6 +16,7 @@ interface ItemRaw {
   options?: string[];
   nota?: string;
   gate?: { q: number; show?: string[]; hide?: string[] };
+  resp?: 'spn' | 'lik';
 }
 
 interface ModuloRaw {
@@ -82,13 +83,24 @@ async function main() {
     for (const [index, item] of modulo.items.entries()) {
       const { min, max } = parseMultaUtm(item.multa_utm);
       const tipoFactual = tipoFactualDe(item.factual);
+      const tipoRespuesta = tipoFactual ? 'FACTUAL' : tipoRespuestaModulo;
+      // Sí/Parcial/No (spn) es una variante visual de ESCALA_1_5: se guarda
+      // en la misma columna valorEscala, restringida a 0/3/5 (ver
+      // EncuestasService.guardarRespuesta()). "lik" o sin resp = escala clásica.
+      const estiloEscala =
+        tipoRespuesta === 'ESCALA_1_5'
+          ? item.resp === 'spn'
+            ? 'SI_PARCIAL_NO'
+            : 'UNO_A_CINCO'
+          : null;
 
       const pregunta = await prisma.pregunta.create({
         data: {
           dimension,
           subarea: limpiarEmojis(item.subarea),
           texto: limpiarEmojis(item.pregunta),
-          tipoRespuesta: tipoFactual ? 'FACTUAL' : tipoRespuestaModulo,
+          tipoRespuesta,
+          estiloEscala,
           orden: index + 1,
           articuloLegal: item.art ?? null,
           gravedad: item.gravedad ?? null,

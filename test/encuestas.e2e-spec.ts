@@ -102,7 +102,10 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(body.estado).toBe('FORMULARIO');
   });
 
-  it('el progreso trae las 292 preguntas del banco, ninguna respondida', async () => {
+  it('el progreso trae las preguntas visibles del banco, ninguna respondida', async () => {
+    // El banco tiene 194 preguntas, pero 57 arrancan ocultas (gates
+    // MOSTRAR_SI que dependen de una pregunta madre sin responder todavía)
+    // -> 137 visibles antes de contestar nada.
     const res = await request(app.getHttpServer())
       .get(`/encuestas/${token}/progreso`)
       .expect(200);
@@ -110,14 +113,18 @@ describe('Flujo de encuesta (e2e)', () => {
       totalPreguntas: number;
       totalRespondidas: number;
     };
-    expect(body.totalPreguntas).toBe(292);
+    expect(body.totalPreguntas).toBe(137);
     expect(body.totalRespondidas).toBe(0);
   });
 
   it('rechaza guardar valorCumplimiento en una pregunta de escala 1-5', async () => {
-    // Dimensión sin gates, para no interferir con el test de gates de más abajo.
+    // Sin gate, para no depender de otra respuesta ni interferir con el test de gates de más abajo.
     const pregunta = await prisma.pregunta.findFirstOrThrow({
-      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
+      where: {
+        tipoRespuesta: 'ESCALA_1_5',
+        estiloEscala: 'UNO_A_CINCO',
+        preguntaCondicionId: null,
+      },
     });
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
@@ -137,7 +144,11 @@ describe('Flujo de encuesta (e2e)', () => {
 
   it('guarda una respuesta de escala válida y la marca como brecha', async () => {
     const pregunta = await prisma.pregunta.findFirstOrThrow({
-      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
+      where: {
+        tipoRespuesta: 'ESCALA_1_5',
+        estiloEscala: 'UNO_A_CINCO',
+        preguntaCondicionId: null,
+      },
     });
     const res = await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
@@ -147,13 +158,62 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(body.esBrecha).toBe(true);
   });
 
-  it('el gate real oculta y vuelve a mostrar preguntas dependientes', async () => {
+  it('Sí/Parcial/No solo acepta 0/3/5 y clasifica brecha/fortaleza igual que escala', async () => {
+    // preguntaCondicionId: null para asegurar que esté siempre visible
+    // (sin depender de otro gate) y no pisar el fixture del test de gates.
+    const pregunta = await prisma.pregunta.findFirstOrThrow({
+      where: {
+        tipoRespuesta: 'ESCALA_1_5',
+        estiloEscala: 'SI_PARCIAL_NO',
+        preguntaCondicionId: null,
+      },
+    });
+
+    // Fuera del set permitido para este estilo (1 y 2 son válidos para
+    // UNO_A_CINCO, pero no para SI_PARCIAL_NO).
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: pregunta.id, valorEscala: 1 })
+      .expect(400);
+
+    // No = 0 -> brecha.
+    const resNo = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: pregunta.id, valorEscala: 0 })
+      .expect(201);
+    expect((resNo.body as { esBrecha: boolean }).esBrecha).toBe(true);
+
+    // Parcial = 3 -> ni brecha ni fortaleza.
+    const resParcial = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: pregunta.id, valorEscala: 3 })
+      .expect(201);
+    const bodyParcial = resParcial.body as {
+      esBrecha: boolean;
+      esFortaleza: boolean;
+    };
+    expect(bodyParcial.esBrecha).toBe(false);
+    expect(bodyParcial.esFortaleza).toBe(false);
+
+    // Sí = 5 -> fortaleza.
+    const resSi = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: pregunta.id, valorEscala: 5 })
+      .expect(201);
+    expect((resSi.body as { esFortaleza: boolean }).esFortaleza).toBe(true);
+  });
+
+  it('el gate real (MOSTRAR_SI) oculta por defecto y muestra al responder Sí', async () => {
+    // Control es una pregunta Sí/Parcial/No (estiloEscala SI_PARCIAL_NO):
+    // Sí=5, Parcial=3, No=0. Sus 3 dependientes solo se muestran si
+    // respondiste "5" (gateValores: ["5"]) — antes de eso quedan ocultas.
     const control = await prisma.pregunta.findFirstOrThrow({
       where: {
         dimension: 'Estructura Organizacional',
         texto: '¿Existen descriptores/perfiles de cargo escritos?',
       },
     });
+    expect(control.estiloEscala).toBe('SI_PARCIAL_NO');
     const dependientes = await prisma.pregunta.findMany({
       where: { preguntaCondicionId: control.id },
     });
@@ -163,49 +223,49 @@ describe('Flujo de encuesta (e2e)', () => {
     const progresoAntes = await request(app.getHttpServer())
       .get(`/encuestas/${token}/progreso`)
       .expect(200);
-    const todasVisiblesAntes = (
+    const visiblesAntes = (
       progresoAntes.body as { dimensiones: { preguntas: { id: number }[] }[] }
     ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
     for (const id of idsDependientes) {
-      expect(todasVisiblesAntes).toContain(id);
+      expect(visiblesAntes).not.toContain(id);
     }
 
-    // Responder "1" (No existe) en la pregunta de control oculta las 3 dependientes.
+    // Responder "0" (No) en la pregunta de control: las dependientes siguen ocultas.
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
-      .send({ preguntaId: control.id, valorEscala: 1 })
+      .send({ preguntaId: control.id, valorEscala: 0 })
       .expect(201);
 
-    const progresoOculto = await request(app.getHttpServer())
+    const progresoNo = await request(app.getHttpServer())
       .get(`/encuestas/${token}/progreso`)
       .expect(200);
-    const visiblesOculto = (
-      progresoOculto.body as { dimensiones: { preguntas: { id: number }[] }[] }
+    const visiblesNo = (
+      progresoNo.body as { dimensiones: { preguntas: { id: number }[] }[] }
     ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
     for (const id of idsDependientes) {
-      expect(visiblesOculto).not.toContain(id);
+      expect(visiblesNo).not.toContain(id);
     }
 
     // No se puede responder una pregunta oculta por un gate.
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
-      .send({ preguntaId: idsDependientes[0], valorEscala: 3 })
+      .send({ preguntaId: idsDependientes[0], valorEscala: 5 })
       .expect(400);
 
-    // Responder "5" (Consolidado) en la de control las vuelve a mostrar.
+    // Responder "5" (Sí) en la de control las muestra.
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
       .send({ preguntaId: control.id, valorEscala: 5 })
       .expect(201);
 
-    const progresoVisible = await request(app.getHttpServer())
+    const progresoSi = await request(app.getHttpServer())
       .get(`/encuestas/${token}/progreso`)
       .expect(200);
-    const visiblesDeNuevo = (
-      progresoVisible.body as { dimensiones: { preguntas: { id: number }[] }[] }
+    const visiblesSi = (
+      progresoSi.body as { dimensiones: { preguntas: { id: number }[] }[] }
     ).dimensiones.flatMap((d) => d.preguntas.map((p) => p.id));
     for (const id of idsDependientes) {
-      expect(visiblesDeNuevo).toContain(id);
+      expect(visiblesSi).toContain(id);
     }
   }, 15000);
 
@@ -309,9 +369,14 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     const token = (diagRes.body as { tokenContinuacion: string })
       .tokenContinuacion;
 
-    // Marco Estratégico en el máximo (5 -> 100%).
+    // Una dimensión de gestión en el máximo (5 -> 100%). Sin gate, para no
+    // depender de otra respuesta previa.
     const preguntaGestion = await prisma.pregunta.findFirstOrThrow({
-      where: { tipoRespuesta: 'ESCALA_1_5', dimension: 'Marco Estratégico' },
+      where: {
+        tipoRespuesta: 'ESCALA_1_5',
+        estiloEscala: 'UNO_A_CINCO',
+        preguntaCondicionId: null,
+      },
     });
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
