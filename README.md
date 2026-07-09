@@ -114,9 +114,12 @@ El banco de 292 preguntas trae, además de las de escala/cumplimiento:
 
 `EncuestasService.finalizar()` tiene el mismo criterio con la generación del Informe Ejecutivo: si Claude falla (ej. sin `CLAUDE_API_KEY` real todavía), el diagnóstico igual queda `COMPLETADO` con su puntaje — el informe se puede generar después desde `/informes`.
 
+## Auth y permisos
+
+`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `/marco-estrategico/*`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
+
 ## Pendiente conocido
 
-- Los guards de auth (`JwtAuthGuard`, `RolesGuard`) existen pero aún no están aplicados en los controllers.
 - `Solicitud` (Plan de Acción / Acompañamiento) no tiene service ni controller.
 - Render real de PDF/PPTX/XLSX — hoy son documentos vacíos (stub), falta mapear `contenidoJson` a cada formato.
 - `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).
