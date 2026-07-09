@@ -98,11 +98,13 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 `POST /usuarios` crea usuarios (`ADMIN` o `EMPRESA`). Un `ADMIN` no puede tener `clienteSuiteId`; un `EMPRESA` lo requiere (queda ligado a su `ClienteSuite`) — ambos casos fallan con 400 si no se cumple. Rechaza correo duplicado. La contraseña se guarda hasheada (`bcrypt`) y la respuesta nunca incluye `passwordHash`. Login vía `POST /auth/login`.
 
-## Preguntas factuales y gates
+## Preguntas: escalas, factuales y gates
 
-El banco de 292 preguntas trae, además de las de escala/cumplimiento:
-- **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes) y una sobre sindicato. Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
-- **22 gates reales**: una pregunta se oculta (`gateTipo = OCULTAR_SI`) si la respuesta de `preguntaCondicion` está en `gateValores` — ej. si contestaste "No existe" (1) a "¿Existen descriptores de cargo?", se ocultan las 3 preguntas de detalle de esos descriptores. `GET /encuestas/:token/progreso` ya filtra por esto (solo devuelve preguntas visibles) y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta.
+El banco real tiene **194 preguntas** (extraídas de la última asignación de `DATA` en `diagnostico.html` — esa variable se define dos veces en el HTML y gana la última; una migración anterior había seedeado la primera, que está muerta/reemplazada).
+
+- **Dos estilos de `ESCALA_1_5`** (`Pregunta.estiloEscala`): `UNO_A_CINCO` (slider clásico 1-5) y `SI_PARCIAL_NO` (3 botones: No=0, Parcial=3, Sí=5). Ambos guardan en la misma columna `valorEscala` — `SI_PARCIAL_NO` es simplemente ese mismo campo restringido a `{0,3,5}` (`EncuestasService.guardarRespuesta()` valida el set según el estilo). `esBrecha`/`esFortaleza` y el cálculo de `porcentaje` por dimensión no distinguen entre estilos, igual que en el Motor original.
+- **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes). Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
+- **61 gates reales**: una pregunta se muestra/oculta (`gateTipo = MOSTRAR_SI`/`OCULTAR_SI`) según si la respuesta de `preguntaCondicion` está en `gateValores`. `gate.q` en el JSON de origen indexa dentro de **toda la dimensión** (no por subárea) — verificado con las 61 gates reales. La mayoría son `MOSTRAR_SI` (preguntas ocultas por defecto hasta responder la pregunta "madre"), por lo que el total de preguntas *visibles* al arrancar un diagnóstico (137) es menor al total del banco (194). `GET /encuestas/:token/progreso` ya filtra por esto y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta.
 
 ## Correos
 
