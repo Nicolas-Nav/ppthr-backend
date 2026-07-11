@@ -131,8 +131,18 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 `InformeGenerado.solicitudId` existe en el schema para eventualmente ligar una Hoja de Ruta/Carta Gantt activada a la solicitud que la pagó, pero esa conexión todavía no está implementada.
 
+## Informes: render real
+
+`POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`:
+- **EJECUTIVO** → PDF (`pdfkit`), 5 secciones (resumen, dónde estás hoy, prioridades, fortalezas, próximo paso), mapeadas 1:1 del JSON que devuelve `PROMPT_INFORME_EJECUTIVO`.
+- **HOJA_RUTA** → PPTX (`pptxgenjs`), 6 slides (portada, punto de partida, 3 etapas, cierre), del JSON de `PROMPT_HOJA_RUTA`.
+- **GANTT** → XLSX (`exceljs`), una fila por tarea con color por prioridad, del JSON de `PROMPT_CARTA_GANTT`.
+
+La lógica de armado vive en `informes.renderers.ts` (separado del service, mismo patrón que `claude.prompts.ts`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
+
+Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transform de `ts-jest` no soporta sin `--experimental-vm-modules` — `test/informes.e2e-spec.ts` mockea `pptxgenjs` para probar el flujo HTTP (status/estado/content-type); la generación real se verificó aparte con `ts-node` fuera de Jest.
+
 ## Pendiente conocido
 
-- Render real de PDF/PPTX/XLSX — hoy son documentos vacíos (stub), falta mapear `contenidoJson` a cada formato.
 - `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).
 - `PUT`/`PATCH`/`DELETE` de `Empresa` — hoy solo crear y leer.
