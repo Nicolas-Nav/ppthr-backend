@@ -120,9 +120,19 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 `JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `/marco-estrategico/*`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
 
+## Solicitudes
+
+`Solicitud` (Plan de Acción / Acompañamiento) hoy se dispara por WhatsApp (ver botones del Motor), no por un formulario — el admin la registra a mano y le hace seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`). Todas las rutas son solo ADMIN:
+
+- `POST /solicitudes` — crea la solicitud (`empresaId`, `tipoServicio`, `montoUf`), arranca en `SOLICITADO`.
+- `PATCH /solicitudes/:id/estado` — avanza el estado.
+- `GET /solicitudes/:id` — trae la solicitud con sus `informes` asociados.
+- `GET /solicitudes/empresa/:empresaId` — lista las solicitudes de una empresa, más recientes primero.
+
+`InformeGenerado.solicitudId` existe en el schema para eventualmente ligar una Hoja de Ruta/Carta Gantt activada a la solicitud que la pagó, pero esa conexión todavía no está implementada.
+
 ## Pendiente conocido
 
-- `Solicitud` (Plan de Acción / Acompañamiento) no tiene service ni controller.
 - Render real de PDF/PPTX/XLSX — hoy son documentos vacíos (stub), falta mapear `contenidoJson` a cada formato.
 - `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).
 - `PUT`/`PATCH`/`DELETE` de `Empresa` — hoy solo crear y leer.
