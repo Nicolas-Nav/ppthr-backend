@@ -302,4 +302,24 @@ describe('Informes (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(404);
   });
+
+  it('EMPRESA lista los informes de su diagnóstico (los 3 generados)', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/informes/diagnostico/${diagnosticoId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .expect(200);
+    const body = res.body as { tipo: string; estado: string }[];
+    expect(body.length).toBe(3);
+    const tipos = body.map((i) => i.tipo).sort();
+    expect(tipos).toEqual(['EJECUTIVO', 'GANTT', 'HOJA_RUTA']);
+    // la metadata no incluye el contenidoJson pesado
+    expect(body[0]).not.toHaveProperty('contenidoJson');
+  });
+
+  it('rechaza listar informes de un diagnóstico inexistente', async () => {
+    await request(app.getHttpServer())
+      .get('/informes/diagnostico/999999999')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+  });
 });

@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   Param,
   ParseIntPipe,
   Patch,
@@ -28,6 +29,14 @@ export class InformesController {
     @Param('tipo') tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
   ) {
     return this.informesService.generar(diagnosticoId, tipo);
+  }
+
+  @Get('diagnostico/:diagnosticoId')
+  listarPorDiagnostico(
+    @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.informesService.listarPorDiagnostico(diagnosticoId, user);
   }
 
   @Patch(':id/activar')
