@@ -1,0 +1,132 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { crearUsuarioYLoguear } from './utils/auth-helper';
+
+// Smoke test de Solicitud (Plan de Acción / Acompañamiento): el pedido hoy
+// se dispara por WhatsApp, el admin lo registra a mano y le hace seguimiento
+// de estado (SOLICITADO -> CONFIRMADO -> PAGADO). Corre contra Aiven y
+// limpia los datos que crea al final.
+describe('Solicitudes (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let empresaId: number;
+  let solicitudId: number;
+  let adminToken: string;
+  const adminCorreo = 'admin-solicitudes-smoke@ppthr.cl';
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+    prisma = app.get(PrismaService);
+    adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
+
+    const empresaRes = await request(app.getHttpServer())
+      .post('/empresas')
+      .send({
+        razonSocial: 'Smoke Test Solicitudes SpA',
+        rut: '76.999.888-6',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'qa-solicitudes@smoketest.cl',
+        telefono: '+56 9 1234 5678',
+      });
+    empresaId = (empresaRes.body as { id: number }).id;
+  }, 15000);
+
+  afterAll(async () => {
+    if (solicitudId) {
+      await prisma.solicitud.deleteMany({ where: { id: solicitudId } });
+    }
+    if (empresaId) {
+      await prisma.empresa.deleteMany({ where: { id: empresaId } });
+    }
+    await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });
+    await app.close();
+  });
+
+  it('rechaza crear sin token', async () => {
+    await request(app.getHttpServer())
+      .post('/solicitudes')
+      .send({ empresaId, tipoServicio: 'PLAN_ACCION', montoUf: 1 })
+      .expect(401);
+  });
+
+  it('crea una Solicitud de Plan de Acción en estado SOLICITADO', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/solicitudes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ empresaId, tipoServicio: 'PLAN_ACCION', montoUf: 1 })
+      .expect(201);
+    const body = res.body as {
+      id: number;
+      estado: string;
+      tipoServicio: string;
+    };
+    solicitudId = body.id;
+    expect(body.estado).toBe('SOLICITADO');
+    expect(body.tipoServicio).toBe('PLAN_ACCION');
+  });
+
+  it('rechaza crear para una empresa que no existe', async () => {
+    await request(app.getHttpServer())
+      .post('/solicitudes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        empresaId: empresaId + 999999,
+        tipoServicio: 'PLAN_ACCION',
+        montoUf: 1,
+      })
+      .expect(500);
+  });
+
+  it('avanza el estado a CONFIRMADO y luego PAGADO', async () => {
+    const resConfirmado = await request(app.getHttpServer())
+      .patch(`/solicitudes/${solicitudId}/estado`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ estado: 'CONFIRMADO' })
+      .expect(200);
+    expect((resConfirmado.body as { estado: string }).estado).toBe(
+      'CONFIRMADO',
+    );
+
+    const resPagado = await request(app.getHttpServer())
+      .patch(`/solicitudes/${solicitudId}/estado`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ estado: 'PAGADO' })
+      .expect(200);
+    expect((resPagado.body as { estado: string }).estado).toBe('PAGADO');
+  });
+
+  it('trae la Solicitud por id, con sus informes', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/solicitudes/${solicitudId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const body = res.body as { id: number; informes: unknown[] };
+    expect(body.id).toBe(solicitudId);
+    expect(body.informes).toEqual([]);
+  });
+
+  it('trae las Solicitudes de una empresa', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/solicitudes/empresa/${empresaId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const body = res.body as { id: number }[];
+    expect(body.map((s) => s.id)).toContain(solicitudId);
+  });
+});
