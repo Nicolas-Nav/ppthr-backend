@@ -43,7 +43,15 @@ export class InformesController {
     @CurrentUser() user: JwtPayload,
     @Res() res: Response,
   ) {
-    const archivo = await this.informesService.descargar(id, user);
-    res.send(archivo);
+    const { buffer, filename, contentType } =
+      await this.informesService.descargar(id, user);
+    res
+      .status(200)
+      .set({
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Length': buffer.length,
+      })
+      .send(buffer);
   }
 }
