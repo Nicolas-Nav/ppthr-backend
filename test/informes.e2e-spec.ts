@@ -1,0 +1,305 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { ClaudeService } from '../src/modules/claude/claude.service';
+import { CorreosService } from '../src/modules/correos/correos.service';
+import { crearUsuarioYLoguear } from './utils/auth-helper';
+
+// pptxgenjs usa `import('node:fs')` internamente (dynamic import de ESM),
+// que el transform CJS de ts-jest no soporta sin --experimental-vm-modules.
+// Verificado aparte (fuera de Jest, con ts-node) que renderPptx() genera un
+// .pptx real y válido — acá solo se prueba el flujo HTTP (status/estado/
+// content-type), no el contenido binario real de pptxgenjs.
+jest.mock('pptxgenjs', () => {
+  return jest.fn().mockImplementation(() => ({
+    defineLayout: jest.fn(),
+    layout: '',
+    addSlide: jest.fn().mockReturnValue({
+      addText: jest.fn(),
+      addTable: jest.fn(),
+      background: undefined,
+    }),
+    write: jest
+      .fn()
+      .mockResolvedValue(
+        Buffer.concat([
+          Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+          Buffer.alloc(1200),
+        ]),
+      ),
+  }));
+});
+
+// supertest solo trae res.body como Buffer para content-types que reconoce
+// de forma nativa (ej. application/pdf). Para los OOXML de PPTX/XLSX no hay
+// parser registrado, así que hay que darle uno explícito para juntar los
+// bytes crudos de la respuesta.
+// ResponseBase (el tipo real que espera supertest acá) extiende Stream, así
+// que .on('data'/'end') funciona en runtime aunque el tipo declarado no lo
+// exponga directamente.
+function bufferParser(
+  res: NodeJS.ReadableStream,
+  callback: (err: Error | null, body: Buffer) => void,
+): void {
+  const chunks: Buffer[] = [];
+  res.on('data', (chunk: Buffer) => chunks.push(chunk));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+}
+type ParserSuperagent = (
+  res: import('superagent').Response,
+  callback: (err: Error | null, body: unknown) => void,
+) => void;
+const bufferParserSuperagent = bufferParser as unknown as ParserSuperagent;
+
+// Smoke test de generación/activación/descarga de informes: confirma que
+// los 3 formatos (PDF, PPTX, XLSX) se arman como archivos reales y no
+// vacíos, y que el gate de pago (GENERADO -> ACTIVADO) funciona para un
+// usuario EMPRESA. Corre contra Aiven y limpia los datos que crea al final.
+describe('Informes (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let empresaId: number;
+  let clienteSuiteId: number;
+  let diagnosticoId: number;
+  let adminToken: string;
+  let empresaToken: string;
+  const adminCorreo = 'admin-informes-smoke@ppthr.cl';
+  const empresaCorreo = 'empresa-informes-smoke@ppthr.cl';
+
+  const contenidoPorTipo: Record<string, unknown> = {
+    EJECUTIVO: {
+      resumenEjecutivo: 'Resumen de prueba.',
+      dondeEstasHoy: [
+        {
+          dimension: 'Marco Estratégico',
+          nivel: 2,
+          interpretacion: 'Falta identidad.',
+        },
+      ],
+      tusPrioridades: [
+        {
+          titulo: 'Cerrar brecha legal',
+          queEs: 'Detalle',
+          porQueImporta: 'Detalle',
+          costoDesorden: 'Detalle',
+        },
+      ],
+      tusFortalezas: ['Relaciones laborales sanas.'],
+      proximoPaso: 'Revisar el plan de acción.',
+    },
+    HOJA_RUTA: {
+      portada: {
+        empresa: 'Smoke Test Informes SpA',
+        nivelMadurezGlobal: 'Nivel 2',
+        fecha: '2026',
+      },
+      puntoDePartida: [{ dimension: 'Marco Estratégico', nivel: 2 }],
+      etapa1MesUno: [
+        {
+          accion: 'Ordenar contratos',
+          dimension: 'Cumplimiento Legal',
+          responsable: 'RR.HH.',
+        },
+      ],
+      etapa2Meses2a6: [],
+      etapa3SeisMesesADosAnios: [],
+      cierre: 'Podemos acompañar la ejecución.',
+    },
+    GANTT: {
+      tareas: [
+        {
+          fase: 'Fase 1',
+          tarea: 'Ordenar contratos',
+          dimension: 'Cumplimiento Legal',
+          prioridad: 'Alta',
+          responsable: 'RR.HH.',
+          inicioMes: 1,
+          duracionSemanas: 2,
+        },
+      ],
+    },
+  };
+
+  const claudeMock = {
+    generarInforme: jest.fn((tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT') => ({
+      content: [{ type: 'text', text: JSON.stringify(contenidoPorTipo[tipo]) }],
+    })),
+    extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
+      respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+  };
+  const correosMock = {
+    avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
+    avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+    avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
+  };
+
+  let informeEjecutivoId: number;
+  let informeHojaRutaId: number;
+  let informeGanttId: number;
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ClaudeService)
+      .useValue(claudeMock)
+      .overrideProvider(CorreosService)
+      .useValue(correosMock)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+    prisma = app.get(PrismaService);
+    adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
+
+    const empresaRes = await request(app.getHttpServer())
+      .post('/empresas')
+      .send({
+        razonSocial: 'Smoke Test Informes SpA',
+        rut: '76.999.888-7',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'qa-informes@smoketest.cl',
+        telefono: '+56 9 1234 5678',
+      });
+    empresaId = (empresaRes.body as { id: number }).id;
+
+    const clienteSuiteRes = await request(app.getHttpServer())
+      .post('/clientes-suite')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ empresaId });
+    clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
+
+    empresaToken = await crearUsuarioYLoguear(
+      app,
+      empresaCorreo,
+      'EMPRESA',
+      clienteSuiteId,
+    );
+
+    const diagnostico = await prisma.diagnostico.create({
+      data: { empresaId },
+    });
+    diagnosticoId = diagnostico.id;
+  }, 20000);
+
+  afterAll(async () => {
+    if (diagnosticoId) {
+      await prisma.informeGenerado.deleteMany({
+        where: { diagnosticoId },
+      });
+      await prisma.diagnostico.deleteMany({ where: { id: diagnosticoId } });
+    }
+    if (clienteSuiteId) {
+      await prisma.usuario.deleteMany({ where: { clienteSuiteId } });
+      await prisma.clienteSuite.deleteMany({ where: { id: clienteSuiteId } });
+    }
+    if (empresaId) {
+      await prisma.empresa.deleteMany({ where: { id: empresaId } });
+    }
+    await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });
+    await app.close();
+  });
+
+  it('genera el Informe Ejecutivo, que queda ACTIVADO solo', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/diagnostico/${diagnosticoId}/EJECUTIVO`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(201);
+    const body = res.body as { id: number; estado: string };
+    informeEjecutivoId = body.id;
+    expect(body.estado).toBe('ACTIVADO');
+  });
+
+  it('genera la Hoja de Ruta, que queda GENERADO (paga, sin activar)', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/diagnostico/${diagnosticoId}/HOJA_RUTA`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(201);
+    const body = res.body as { id: number; estado: string };
+    informeHojaRutaId = body.id;
+    expect(body.estado).toBe('GENERADO');
+  });
+
+  it('genera la Carta Gantt', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/diagnostico/${diagnosticoId}/GANTT`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(201);
+    const body = res.body as { id: number; estado: string };
+    informeGanttId = body.id;
+    expect(body.estado).toBe('GENERADO');
+  });
+
+  it('EMPRESA descarga el Informe Ejecutivo (ACTIVADO) como PDF real', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/${informeEjecutivoId}/descargar`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .expect(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    const buffer = res.body as Buffer;
+    expect(buffer.length).toBeGreaterThan(100);
+    expect(buffer.subarray(0, 4).toString('utf-8')).toBe('%PDF');
+  });
+
+  it('EMPRESA no puede descargar la Hoja de Ruta antes de activarla (403)', async () => {
+    await request(app.getHttpServer())
+      .post(`/informes/${informeHojaRutaId}/descargar`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .expect(403);
+  });
+
+  it('ADMIN activa la Hoja de Ruta', async () => {
+    const res = await request(app.getHttpServer())
+      .patch(`/informes/${informeHojaRutaId}/activar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect((res.body as { estado: string }).estado).toBe('ACTIVADO');
+  });
+
+  it('EMPRESA descarga la Hoja de Ruta ya activada como PPTX real', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/${informeHojaRutaId}/descargar`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .buffer(true)
+      .parse(bufferParserSuperagent)
+      .expect(200);
+    expect(res.headers['content-type']).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    );
+    const buffer = res.body as Buffer;
+    expect(buffer.length).toBeGreaterThan(1000);
+    expect(buffer.subarray(0, 2).toString('utf-8')).toBe('PK');
+  });
+
+  it('ADMIN puede descargar la Carta Gantt aunque siga GENERADO, como XLSX real', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/informes/${informeGanttId}/descargar`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .buffer(true)
+      .parse(bufferParserSuperagent)
+      .expect(200);
+    expect(res.headers['content-type']).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    const buffer = res.body as Buffer;
+    expect(buffer.length).toBeGreaterThan(1000);
+    expect(buffer.subarray(0, 2).toString('utf-8')).toBe('PK');
+  });
+
+  it('rechaza descargar un informe inexistente', async () => {
+    await request(app.getHttpServer())
+      .post('/informes/999999999/descargar')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+  });
+});

@@ -4,13 +4,24 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import PDFDocument from 'pdfkit';
-import PptxGenJS from 'pptxgenjs';
-import ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
 import type { JwtPayload } from '../auth/jwt.strategy';
+import {
+  renderPdf,
+  renderPptx,
+  renderXlsx,
+  type EjecutivoContenido,
+  type HojaRutaContenido,
+  type GanttContenido,
+} from './informes.renderers';
+
+export interface ArchivoInforme {
+  buffer: Buffer;
+  filename: string;
+  contentType: string;
+}
 
 @Injectable()
 export class InformesService {
@@ -57,7 +68,10 @@ export class InformesService {
   }
 
   // El .pdf/.pptx/.xlsx se arma al momento de la descarga, no se almacena.
-  async descargar(informeId: number, user: JwtPayload) {
+  async descargar(
+    informeId: number,
+    user: JwtPayload,
+  ): Promise<ArchivoInforme> {
     const informe = await this.prisma.informeGenerado.findUnique({
       where: { id: informeId },
       include: {
@@ -82,13 +96,51 @@ export class InformesService {
       }
     }
 
+    const empresa = {
+      razonSocial: informe.diagnostico.empresa.razonSocial,
+      tamano: informe.diagnostico.empresa.tamano,
+      sector: informe.diagnostico.empresa.sector,
+    };
+    const nombreArchivo = informe.diagnostico.empresa.razonSocial
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
     switch (informe.tipo) {
-      case 'EJECUTIVO':
-        return this.renderPdf(informe.contenidoJson);
-      case 'HOJA_RUTA':
-        return this.renderPptx(informe.contenidoJson);
-      case 'GANTT':
-        return this.renderXlsx(informe.contenidoJson);
+      case 'EJECUTIVO': {
+        const buffer = await renderPdf(
+          informe.contenidoJson as unknown as EjecutivoContenido,
+          empresa,
+          informe.fechaGeneracion,
+        );
+        return {
+          buffer,
+          filename: `Informe_Ejecutivo_${nombreArchivo}.pdf`,
+          contentType: 'application/pdf',
+        };
+      }
+      case 'HOJA_RUTA': {
+        const buffer = await renderPptx(
+          informe.contenidoJson as unknown as HojaRutaContenido,
+          empresa,
+        );
+        return {
+          buffer,
+          filename: `Hoja_de_Ruta_${nombreArchivo}.pptx`,
+          contentType:
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        };
+      }
+      case 'GANTT': {
+        const buffer = await renderXlsx(
+          informe.contenidoJson as unknown as GanttContenido,
+        );
+        return {
+          buffer,
+          filename: `Carta_Gantt_${nombreArchivo}.xlsx`,
+          contentType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        };
+      }
     }
   }
 
@@ -144,24 +196,5 @@ export class InformesService {
       brechas,
       fortalezas,
     };
-  }
-
-  // TODO: mapear contenidoJson (estructurado por Claude, ver claude.prompts.ts) a las secciones reales del PDF
-  private renderPdf(_contenido: unknown) {
-    const doc = new PDFDocument();
-    return doc;
-  }
-
-  // TODO: mapear contenidoJson a las diapositivas reales de la Hoja de Ruta
-  private renderPptx(_contenido: unknown) {
-    const pptx = new PptxGenJS();
-    return pptx;
-  }
-
-  // TODO: mapear contenidoJson a las columnas reales de la Carta Gantt
-  private renderXlsx(_contenido: unknown) {
-    const workbook = new ExcelJS.Workbook();
-    workbook.addWorksheet('Carta Gantt');
-    return workbook;
   }
 }
