@@ -84,6 +84,10 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 `test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite) y la revisión de coherencia con IA. `test/clientes-suite.e2e-spec.ts` cubre convertir una Empresa en ClienteSuite. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelos después de tocar cualquiera de esos módulos para confirmar que no se rompió nada.
 
+## Empresa (CRUD)
+
+`POST /empresas` es público (formulario de captación). El resto es solo ADMIN: `GET /empresas` (listado), `GET /empresas/:id` (detalle con diagnósticos/solicitudes/clienteSuite), `PATCH /empresas/:id` (actualización parcial) y `DELETE /empresas/:id`. El `DELETE` arrastra en transacción los diagnósticos de la empresa (con sus respuestas, resultados e informes) y sus solicitudes — pero **se bloquea con 400 si la empresa ya se convirtió en `ClienteSuite`** (un cliente que contrató no se borra por esta vía).
+
 ## Empresa → ClienteSuite
 
 `Empresa` es el lead (quien llena el formulario público); `ClienteSuite` es quien efectivamente contrató. `POST /clientes-suite { empresaId }` hace la conversión: copia razón social/RUT de la Empresa (contacto y correo se pueden pisar si cambiaron), y falla con 400 si esa empresa ya es ClienteSuite (relación 1:1, no se puede convertir dos veces). `GET /clientes-suite/:id` y `GET /clientes-suite/empresa/:empresaId` para consultarlo — este `id` es el que pide `/marco-estrategico/:clienteSuiteId`.
@@ -138,11 +142,14 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 - **HOJA_RUTA** → PPTX (`pptxgenjs`), 6 slides (portada, punto de partida, 3 etapas, cierre), del JSON de `PROMPT_HOJA_RUTA`.
 - **GANTT** → XLSX (`exceljs`), una fila por tarea con color por prioridad, del JSON de `PROMPT_CARTA_GANTT`.
 
+`GET /informes/diagnostico/:diagnosticoId` lista la metadata de los informes de un diagnóstico (tipo, estado, fecha — sin el `contenidoJson` pesado ni el binario). Un usuario EMPRESA solo ve los de su propio ClienteSuite.
+
 La lógica de armado vive en `informes.renderers.ts` (separado del service, mismo patrón que `claude.prompts.ts`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
 
 Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transform de `ts-jest` no soporta sin `--experimental-vm-modules` — `test/informes.e2e-spec.ts` mockea `pptxgenjs` para probar el flujo HTTP (status/estado/content-type); la generación real se verificó aparte con `ts-node` fuera de Jest.
 
 ## Pendiente conocido
 
-- `GET` para listar los informes de un diagnóstico (hoy solo generar/activar/descargar).
-- `PUT`/`PATCH`/`DELETE` de `Empresa` — hoy solo crear y leer.
+- Panel de reportes internos agregados del administrador (`Reportes_Internos_Indicadores_Administrador.docx`) — data anonimizada de toda la cartera (madurez agregada, brechas frecuentes, benchmarking, conversión). Es el módulo grande que queda de P3.
+- SMTP real (credenciales + deliverability) para producción — hoy `CorreosService` degrada sin romper si no hay config.
+- `CLAUDE_API_KEY` con saldo — el flujo de informes con IA funciona, pero la cuenta Anthropic está en $0 (externo, no bloquea código).

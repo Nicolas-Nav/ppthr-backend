@@ -67,6 +67,36 @@ export class InformesService {
     });
   }
 
+  // Lista los informes de un diagnóstico (metadata, sin el archivo binario:
+  // eso se arma en descargar()). Un usuario EMPRESA solo ve los de su propio
+  // ClienteSuite.
+  async listarPorDiagnostico(diagnosticoId: number, user: JwtPayload) {
+    const diagnostico = await this.prisma.diagnostico.findUnique({
+      where: { id: diagnosticoId },
+      include: { empresa: { include: { clienteSuite: true } } },
+    });
+    if (!diagnostico) throw new NotFoundException('Diagnóstico no encontrado');
+
+    if (
+      user.rol === 'EMPRESA' &&
+      diagnostico.empresa.clienteSuite?.id !== user.clienteSuiteId
+    ) {
+      throw new ForbiddenException('No tienes acceso a este recurso');
+    }
+
+    return this.prisma.informeGenerado.findMany({
+      where: { diagnosticoId },
+      select: {
+        id: true,
+        tipo: true,
+        estado: true,
+        fechaGeneracion: true,
+        solicitudId: true,
+      },
+      orderBy: { fechaGeneracion: 'desc' },
+    });
+  }
+
   // El .pdf/.pptx/.xlsx se arma al momento de la descarga, no se almacena.
   async descargar(
     informeId: number,
