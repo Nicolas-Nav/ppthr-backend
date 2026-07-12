@@ -71,24 +71,27 @@ describe('Informes (e2e)', () => {
 
   const contenidoPorTipo: Record<string, unknown> = {
     EJECUTIVO: {
-      resumenEjecutivo: 'Resumen de prueba.',
-      dondeEstasHoy: [
-        {
-          dimension: 'Marco Estratégico',
-          nivel: 2,
-          interpretacion: 'Falta identidad.',
-        },
-      ],
-      tusPrioridades: [
+      laEmpresa:
+        'La empresa presta servicios de consultoría. Este informe entrega una mirada ejecutiva de su gestión de personas.',
+      mercado:
+        'El mercado del sector está en expansión y con presión por talento calificado.',
+      queSignifica:
+        'Retener a la gente buena y mantener el cumplimiento al día son las dos palancas.',
+      planAccion: [
         {
           titulo: 'Cerrar brecha legal',
-          queEs: 'Detalle',
-          porQueImporta: 'Detalle',
-          costoDesorden: 'Detalle',
+          prioridad: 'CRITICO',
+          plazo: 'Esta semana',
+          problema: 'Falta el registro de asistencia.',
+          porQueImporta: 'Expone a fiscalización.',
+          solucion: 'Implementar un control horario.',
+          comoHacerlo: 'Usar un reloj o app que registre entrada y salida.',
         },
       ],
-      tusFortalezas: ['Relaciones laborales sanas.'],
-      proximoPaso: 'Revisar el plan de acción.',
+      fortalezas: ['Relaciones laborales sanas.'],
+      resumenFortalezas: 'Su casa tiene un cumplimiento sólido.',
+      conclusion:
+        'La empresa está en un nivel intermedio; la prioridad es cerrar lo legal.',
     },
     HOJA_RUTA: {
       portada: {

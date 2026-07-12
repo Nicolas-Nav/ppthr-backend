@@ -16,6 +16,14 @@ import {
   type HojaRutaContenido,
   type GanttContenido,
 } from './informes.renderers';
+import {
+  UTM_CLP,
+  nivelDe,
+  estadoDe,
+  costoRotacionClp,
+  estructuraRecomendada,
+  type DatosDeterministas,
+} from './informes.datos';
 
 export interface ArchivoInforme {
   buffer: Buffer;
@@ -130,6 +138,7 @@ export class InformesService {
       razonSocial: informe.diagnostico.empresa.razonSocial,
       tamano: informe.diagnostico.empresa.tamano,
       sector: informe.diagnostico.empresa.sector,
+      rubro: informe.diagnostico.empresa.rubro,
     };
     const nombreArchivo = informe.diagnostico.empresa.razonSocial
       .replace(/[^a-zA-Z0-9]+/g, '_')
@@ -137,9 +146,14 @@ export class InformesService {
 
     switch (informe.tipo) {
       case 'EJECUTIVO': {
+        const datos = await this.construirDatosDeterministas(
+          informe.diagnosticoId,
+          informe.diagnostico.empresa.nTrabajadores,
+        );
         const buffer = await renderPdf(
           informe.contenidoJson as unknown as EjecutivoContenido,
           empresa,
+          datos,
           informe.fechaGeneracion,
         );
         return {
@@ -225,6 +239,58 @@ export class InformesService {
       })),
       brechas,
       fortalezas,
+    };
+  }
+
+  // Datos que renderPdf muestra tal cual (semáforo con %, nivel, cifras en
+  // pesos): salen de la BD y de las fórmulas del Motor, NUNCA de la IA.
+  private async construirDatosDeterministas(
+    diagnosticoId: number,
+    nTrabajadores: number,
+  ): Promise<DatosDeterministas> {
+    const [diagnostico, resultados, brechasLegales] = await Promise.all([
+      this.prisma.diagnostico.findUniqueOrThrow({
+        where: { id: diagnosticoId },
+      }),
+      this.prisma.dimensionResultado.findMany({
+        where: { diagnosticoId },
+        orderBy: { porcentaje: 'desc' },
+      }),
+      // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
+      // con tope de multa; se suma el máximo del rango, como en el Motor.
+      this.prisma.respuestaDiagnostico.findMany({
+        where: {
+          diagnosticoId,
+          esBrecha: true,
+          valorCumplimiento: 'NO_CUMPLE',
+          pregunta: { multaUtmMax: { not: null } },
+        },
+        include: { pregunta: { select: { multaUtmMax: true } } },
+      }),
+    ]);
+
+    const madurezGlobalPct = Number(diagnostico.madurezGlobalPct ?? 0);
+    const multaUtmTotal = brechasLegales.reduce(
+      (suma, r) => suma + (r.pregunta.multaUtmMax ?? 0),
+      0,
+    );
+
+    return {
+      madurezGlobalPct,
+      nivel: nivelDe(madurezGlobalPct),
+      semaforo: resultados.map((r) => {
+        const porcentaje = Number(r.porcentaje);
+        return {
+          dimension: r.dimension,
+          porcentaje,
+          estado: estadoDe(porcentaje),
+        };
+      }),
+      multaMaxClp: multaUtmTotal * UTM_CLP,
+      nLegalesAbiertas: brechasLegales.length,
+      rotacionClp: costoRotacionClp(nTrabajadores),
+      nTrabajadores,
+      estructuraRecomendada: estructuraRecomendada(nTrabajadores),
     };
   }
 }
