@@ -138,13 +138,13 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 ## Informes: render real
 
 `POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`:
-- **EJECUTIVO** → PDF (`pdfkit`), 5 secciones (resumen, dónde estás hoy, prioridades, fortalezas, próximo paso), mapeadas 1:1 del JSON que devuelve `PROMPT_INFORME_EJECUTIVO`.
+- **EJECUTIVO** → PDF (`pdfkit`), réplica fiel del entregable real: portada, índice ("Contenido") y 9 secciones (intro + tabla de datos + mercado, método 6R, diagnóstico en una página con semáforo y cifras $, fortalezas con tarjetas, plan de acción por prioridad, estructura RR.HH. con organigrama, hoja de ruta, conclusión, quiénes somos). Footer en cada página.
 - **HOJA_RUTA** → PPTX (`pptxgenjs`), 6 slides (portada, punto de partida, 3 etapas, cierre), del JSON de `PROMPT_HOJA_RUTA`.
 - **GANTT** → XLSX (`exceljs`), una fila por tarea con color por prioridad, del JSON de `PROMPT_CARTA_GANTT`.
 
 `GET /informes/diagnostico/:diagnosticoId` lista la metadata de los informes de un diagnóstico (tipo, estado, fecha — sin el `contenidoJson` pesado ni el binario). Un usuario EMPRESA solo ve los de su propio ClienteSuite.
 
-La lógica de armado vive en `informes.renderers.ts` (separado del service, mismo patrón que `claude.prompts.ts`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
+La lógica de armado vive en `informes.renderers.ts` (separado del service). El Informe Ejecutivo combina tres fuentes: **datos deterministas** (`informes.datos.ts`: semáforo con % desde `DimensionResultado`, nivel HRBP, cifras de multas/rotación con las fórmulas del Motor, dotación RR.HH. recomendada — nunca de la IA), **texto fijo** (método 6R, organigrama, quiénes somos) y **narrativa de la IA** (`PROMPT_INFORME_EJECUTIVO`: `laEmpresa`, `mercado`, `queSignifica`, `planAccion`, `fortalezas`, `conclusion`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
 
 Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transform de `ts-jest` no soporta sin `--experimental-vm-modules` — `test/informes.e2e-spec.ts` mockea `pptxgenjs` para probar el flujo HTTP (status/estado/content-type); la generación real se verificó aparte con `ts-node` fuera de Jest.
 
