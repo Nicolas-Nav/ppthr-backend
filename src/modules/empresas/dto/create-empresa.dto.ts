@@ -39,6 +39,10 @@ export class CreateEmpresaDto {
   @IsEmail()
   correo!: string;
 
+  @IsString()
+  @IsNotEmpty()
+  region!: string;
+
   @IsOptional()
   @IsString()
   telefono?: string;
@@ -50,8 +54,4 @@ export class CreateEmpresaDto {
   @IsOptional()
   @IsString()
   industriaCliente?: string;
-
-  @IsOptional()
-  @IsString()
-  region?: string;
 }

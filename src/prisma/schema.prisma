@@ -85,7 +85,7 @@ model Empresa {
   telefono          String?
   areaServicio      String?
   industriaCliente  String?
-  region            String?
+  region            String
   createdAt         DateTime @default(now())
 
   diagnosticos   Diagnostico[]
