@@ -87,6 +87,7 @@ describe('Flujo de encuesta (e2e)', () => {
         contacto: 'QA Bot',
         correo: 'qa@smoketest.cl',
         telefono: '+56 9 1234 5678',
+        region: 'Metropolitana',
       })
       .expect(201);
     empresaId = (res.body as { id: number }).id;
@@ -359,6 +360,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
         contacto: 'QA Bot',
         correo: 'qa2@smoketest.cl',
         telefono: '+56 9 1234 5678',
+        region: 'Metropolitana',
       })
       .expect(201);
     empresaId = (empresaRes.body as { id: number }).id;

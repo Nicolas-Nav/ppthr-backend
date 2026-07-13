@@ -28,6 +28,7 @@ describe('Empresas CRUD (e2e)', () => {
       contacto: 'QA Bot',
       correo,
       telefono: '+56 9 1234 5678',
+      region: 'Metropolitana',
     });
     const id = (res.body as { id: number }).id;
     idsCreados.push(id);
