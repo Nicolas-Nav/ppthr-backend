@@ -28,6 +28,23 @@ export class MarcoEstrategicoService {
     });
   }
 
+  // ── Borrador libre (página pública, sin login), por token de navegador ──
+  // Cada navegador guarda su marco como un blob JSON identificado por token.
+  // Provisional: más adelante se migra al MarcoEstrategico real del cliente.
+  async obtenerLibre(token: string) {
+    const fila = await this.prisma.marcoLibre.findUnique({ where: { token } });
+    return fila?.contenido ?? null;
+  }
+
+  async guardarLibre(token: string, contenido: Prisma.InputJsonValue) {
+    const fila = await this.prisma.marcoLibre.upsert({
+      where: { token },
+      create: { token, contenido },
+      update: { contenido },
+    });
+    return fila.contenido;
+  }
+
   // Es un documento vivo (1:1 con ClienteSuite): se crea la primera vez que
   // se guarda y después se va actualizando, nunca se crea una fila nueva.
   actualizar(

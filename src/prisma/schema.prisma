@@ -272,3 +272,16 @@ model MarcoEstrategico {
 
   @@map("marco_estrategico")
 }
+
+// Borrador libre del Marco Estratégico (página pública, sin login). Cada
+// navegador guarda su marco identificado por un token. Es provisional: más
+// adelante se migra al MarcoEstrategico real cuando el cliente tenga cuenta.
+model MarcoLibre {
+  id         Int      @id @default(autoincrement())
+  token      String   @unique
+  contenido  Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("marco_libre")
+}
