@@ -68,7 +68,7 @@ src/
 
 ## Modelo de datos
 
-El detalle de las 9 tablas (para qué sirve cada una, campos y relaciones) está en `Modelo_Datos_PPT_HR.docx`, en la carpeta compartida del proyecto.
+El detalle de las tablas base (para qué sirve cada una, campos y relaciones) está en `Modelo_Datos_PPT_HR.docx`, en la carpeta compartida del proyecto. Además del modelo original se agregó `marco_libre` (borrador libre del Marco Estratégico por token, ver más abajo).
 
 ## Scripts útiles
 
@@ -94,9 +94,12 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Marco Estratégico
 
-`GET/PUT /marco-estrategico/:clienteSuiteId` — documento vivo 1:1 con `ClienteSuite`, el `PUT` crea la primera vez y actualiza después (nunca genera una fila nueva). Incluye `propósito`, `misión`, `visión`, `propuestaValor`, `foda`, `valores`, `objetivos`, `estrategias`, `iniciativas`, `kpis`, `seguimiento` y `puenteRrhh` (por cada objetivo, qué capacidades necesita y a qué módulo de RR.HH. alimenta, más la Propuesta de Valor al Empleado).
+Dos formas de guardarlo:
 
-`POST /marco-estrategico/revisar-ia` — recibe el borrador (no necesita estar guardado) y devuelve `{ review: string }` con una lectura de coherencia entre misión/visión/objetivos/KPIs, igual al contrato que ya espera `Marco-estrategico_v10.html` (`AI_ENDPOINT`).
+- **Por ClienteSuite (con login):** `GET/PUT /marco-estrategico/:clienteSuiteId` — documento vivo 1:1 con `ClienteSuite`, el `PUT` crea la primera vez y actualiza después (nunca genera una fila nueva). Incluye `propósito`, `misión`, `visión`, `propuestaValor`, `foda`, `valores`, `objetivos`, `estrategias`, `iniciativas`, `kpis`, `seguimiento` y `puenteRrhh` (por cada objetivo, qué capacidades necesita y a qué módulo de RR.HH. alimenta, más la Propuesta de Valor al Empleado).
+- **Borrador libre (sin login), por token:** `GET/PUT /marco-estrategico/libre/:token` — respaldan la página **pública** `/marco-estrategico` del frontend. Cada navegador guarda su marco como un blob JSON en la tabla `marco_libre`, identificado por un `token` (UUID en localStorage). Es provisional: la idea es migrarlo al `MarcoEstrategico` real cuando el cliente tenga cuenta (conexión aún no implementada).
+
+`POST /marco-estrategico/revisar-ia` — **público**, recibe el borrador (no necesita estar guardado) y devuelve `{ review: string }` con una lectura de coherencia entre misión/visión/objetivos/KPIs, igual al contrato que ya espera `Marco-estrategico_v10.html` (`AI_ENDPOINT`). Degrada sin romper si Claude no está disponible (mismo criterio que `finalizar()`).
 
 ## Usuarios
 
@@ -108,7 +111,7 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 - **Dos estilos de `ESCALA_1_5`** (`Pregunta.estiloEscala`): `UNO_A_CINCO` (slider clásico 1-5) y `SI_PARCIAL_NO` (3 botones: No=0, Parcial=3, Sí=5). Ambos guardan en la misma columna `valorEscala` — `SI_PARCIAL_NO` es simplemente ese mismo campo restringido a `{0,3,5}` (`EncuestasService.guardarRespuesta()` valida el set según el estilo). `esBrecha`/`esFortaleza` y el cálculo de `porcentaje` por dimensión no distinguen entre estilos, igual que en el Motor original.
 - **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes). Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
-- **61 gates reales**: una pregunta se muestra/oculta (`gateTipo = MOSTRAR_SI`/`OCULTAR_SI`) según si la respuesta de `preguntaCondicion` está en `gateValores`. `gate.q` en el JSON de origen indexa dentro de **toda la dimensión** (no por subárea) — verificado con las 61 gates reales. La mayoría son `MOSTRAR_SI` (preguntas ocultas por defecto hasta responder la pregunta "madre"), por lo que el total de preguntas *visibles* al arrancar un diagnóstico (137) es menor al total del banco (194). `GET /encuestas/:token/progreso` ya filtra por esto y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta.
+- **61 gates reales**: una pregunta se muestra/oculta (`gateTipo = MOSTRAR_SI`/`OCULTAR_SI`) según si la respuesta de `preguntaCondicion` está en `gateValores`. `gate.q` en el JSON de origen indexa dentro de **toda la dimensión** (no por subárea) — verificado con las 61 gates reales. La mayoría son `MOSTRAR_SI` (preguntas ocultas por defecto hasta responder la pregunta "madre"), por lo que el total de preguntas *visibles* al arrancar un diagnóstico (137) es menor al total del banco (194). `GET /encuestas/:token/progreso` ya filtra por esto y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta. `finalizar` también **valida completitud**: si quedan preguntas *visibles* sin responder devuelve 400 con `{ faltan, porDimension }` (no cierra el diagnóstico a medias, defensa en profundidad además del candado del front).
 
 ## Correos
 
@@ -122,7 +125,7 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 ## Auth y permisos
 
-`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `/marco-estrategico/*`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
+`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). En cambio `GET/PUT /marco-estrategico/libre/:token` y `POST /marco-estrategico/revisar-ia` son **públicos** (respaldan la página libre del Marco). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
 
 ## Solicitudes
 
@@ -153,3 +156,5 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 - Panel de reportes internos agregados del administrador (`Reportes_Internos_Indicadores_Administrador.docx`) — data anonimizada de toda la cartera (madurez agregada, brechas frecuentes, benchmarking, conversión). Es el módulo grande que queda de P3.
 - SMTP real (credenciales + deliverability) para producción — hoy `CorreosService` degrada sin romper si no hay config.
 - `CLAUDE_API_KEY` con saldo — el flujo de informes con IA funciona, pero la cuenta Anthropic está en $0 (externo, no bloquea código).
+- **Conectar el borrador libre del Marco** (`marco_libre`, por token) al `MarcoEstrategico` real (1:1 con `ClienteSuite`) cuando el lead se convierta en cliente — hoy son dos caminos separados.
+- Endpoint **público** para crear `Solicitud` desde los botones "Solicitar plan" de resultados (hoy `/solicitudes` es solo ADMIN).
