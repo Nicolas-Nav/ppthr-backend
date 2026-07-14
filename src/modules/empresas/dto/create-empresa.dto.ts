@@ -8,50 +8,50 @@ import {
 } from 'class-validator';
 
 export class CreateEmpresaDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'La razón social debe ser texto.' })
+  @IsNotEmpty({ message: 'La razón social es obligatoria.' })
   razonSocial!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'El RUT debe ser texto.' })
+  @IsNotEmpty({ message: 'El RUT es obligatorio.' })
   rut!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'El tamaño debe ser texto.' })
+  @IsNotEmpty({ message: 'El tamaño de la empresa es obligatorio.' })
   tamano!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'El sector debe ser texto.' })
+  @IsNotEmpty({ message: 'El sector es obligatorio.' })
   sector!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'El rubro debe ser texto.' })
+  @IsNotEmpty({ message: 'El rubro es obligatorio.' })
   rubro!: string;
 
-  @IsInt()
-  @Min(1)
+  @IsInt({ message: 'El número de trabajadores debe ser un número entero.' })
+  @Min(1, { message: 'El número de trabajadores debe ser al menos 1.' })
   nTrabajadores!: number;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'El nombre de contacto debe ser texto.' })
+  @IsNotEmpty({ message: 'El nombre de contacto es obligatorio.' })
   contacto!: string;
 
-  @IsEmail()
+  @IsEmail({}, { message: 'El correo no es válido.' })
   correo!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'La región debe ser texto.' })
+  @IsNotEmpty({ message: 'La región es obligatoria.' })
   region!: string;
 
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'El teléfono debe ser texto.' })
   telefono?: string;
 
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'El área de servicio debe ser texto.' })
   areaServicio?: string;
 
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'La industria del cliente debe ser texto.' })
   industriaCliente?: string;
 }
