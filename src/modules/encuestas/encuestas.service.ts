@@ -276,11 +276,39 @@ export class EncuestasService {
   async finalizar(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
 
-    // Las preguntas FACTUAL no puntúan: nunca tienen valorEscala/valorCumplimiento,
-    // así que los filtros de abajo ya las excluyen del cálculo naturalmente.
-    const respuestas = await this.prisma.respuestaDiagnostico.findMany({
-      where: { diagnosticoId: diagnostico.id },
-    });
+    // No se cierra una encuesta incompleta: TODAS las preguntas visibles
+    // (respetando los gates, igual que obtenerProgreso) deben estar respondidas.
+    // El candado del 100% también vive en el front, pero esto cierra el hueco
+    // de un llamado directo a la API. Las FACTUAL no puntúan pero sí se exigen.
+    const [preguntas, respuestas] = await Promise.all([
+      this.prisma.pregunta.findMany(),
+      this.prisma.respuestaDiagnostico.findMany({
+        where: { diagnosticoId: diagnostico.id },
+      }),
+    ]);
+
+    const respuestaPorPregunta = new Map(
+      respuestas.map((r) => [r.preguntaId, r]),
+    );
+    const faltantesPorDimension: Record<string, number> = {};
+    let faltan = 0;
+    for (const pregunta of preguntas) {
+      const respuestaControl = pregunta.preguntaCondicionId
+        ? (respuestaPorPregunta.get(pregunta.preguntaCondicionId) ?? null)
+        : null;
+      if (!this.esPreguntaVisible(pregunta, respuestaControl)) continue;
+      if (respuestaPorPregunta.has(pregunta.id)) continue;
+      faltan += 1;
+      faltantesPorDimension[pregunta.dimension] =
+        (faltantesPorDimension[pregunta.dimension] ?? 0) + 1;
+    }
+    if (faltan > 0) {
+      throw new BadRequestException({
+        message: `Faltan ${faltan} preguntas por responder`,
+        faltan,
+        porDimension: faltantesPorDimension,
+      });
+    }
 
     const dimensiones = [...new Set(respuestas.map((r) => r.dimension))];
 
