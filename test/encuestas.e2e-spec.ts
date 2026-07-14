@@ -7,6 +7,64 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 
+type ValoresRelleno = {
+  escala?: number;
+  legal?: 'CUMPLE' | 'NO_CUMPLE' | 'NA';
+};
+
+interface PreguntaProgreso {
+  id: number;
+  tipoRespuesta: 'ESCALA_1_5' | 'CUMPLIMIENTO' | 'FACTUAL';
+  tipoFactual: 'BOOLEANO' | 'SELECCION' | 'NUMERICO' | null;
+  opciones: string[];
+  respondida: boolean;
+}
+interface ProgresoResp {
+  dimensiones: { preguntas: PreguntaProgreso[] }[];
+}
+
+function payloadDe(p: PreguntaProgreso, valores: ValoresRelleno) {
+  if (p.tipoRespuesta === 'ESCALA_1_5')
+    return { valorEscala: valores.escala ?? 5 };
+  if (p.tipoRespuesta === 'CUMPLIMIENTO')
+    return { valorCumplimiento: valores.legal ?? 'CUMPLE' };
+  if (p.tipoFactual === 'SELECCION')
+    return { valorFactual: p.opciones[0] ?? 'N/A' };
+  if (p.tipoFactual === 'NUMERICO') return { valorFactual: '1' };
+  return { valorFactual: 'Sí' };
+}
+
+// Responde TODAS las preguntas visibles, iterando porque cada respuesta puede
+// revelar preguntas nuevas por los gates. No exige 201 en cada POST: un gate
+// puede ocultar una pregunta a mitad de camino; corta al llegar al 100%.
+async function responderTodo(
+  app: INestApplication<App>,
+  token: string,
+  valores: ValoresRelleno = {},
+) {
+  for (let i = 0; i < 15; i++) {
+    const prog = (
+      await request(app.getHttpServer()).get(`/encuestas/${token}/progreso`)
+    ).body as ProgresoResp;
+    const pendientes = prog.dimensiones
+      .flatMap((d) => d.preguntas)
+      .filter((p) => !p.respondida);
+    if (pendientes.length === 0) return;
+    // En lotes paralelos: contra Aiven, secuencial (~137 POST) tardaba minutos.
+    // No exigimos 201 por POST (un gate puede ocultar una pregunta a mitad).
+    for (let j = 0; j < pendientes.length; j += 20) {
+      const lote = pendientes.slice(j, j + 20);
+      await Promise.all(
+        lote.map((p) =>
+          request(app.getHttpServer())
+            .post(`/encuestas/${token}/respuestas`)
+            .send({ preguntaId: p.id, ...payloadDe(p, valores) }),
+        ),
+      );
+    }
+  }
+}
+
 // Smoke test del flujo completo de encuesta: crear empresa -> iniciar
 // diagnóstico -> validar tipo de respuesta -> progreso -> finalizar y
 // calcular puntaje. Corre contra la base real de Aiven (no hay BD de test
@@ -270,7 +328,20 @@ describe('Flujo de encuesta (e2e)', () => {
     }
   }, 15000);
 
+  it('rechaza finalizar una encuesta incompleta con el detalle de lo que falta', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/finalizar`)
+      .expect(400);
+    const body = res.body as {
+      faltan: number;
+      porDimension: Record<string, number>;
+    };
+    expect(body.faltan).toBeGreaterThan(0);
+    expect(Object.keys(body.porDimension).length).toBeGreaterThan(0);
+  }, 30000);
+
   it('finaliza el diagnóstico, calcula el puntaje y dispara informe + correo', async () => {
+    await responderTodo(app, token);
     const res = await request(app.getHttpServer())
       .post(`/encuestas/${token}/finalizar`)
       .expect(201);
@@ -282,7 +353,7 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(body.madurezGlobalPct).not.toBeNull();
     expect(claudeMock.generarInforme).toHaveBeenCalled();
     expect(correosMock.avisoEncuestaCompletada).toHaveBeenCalled();
-  }, 15000);
+  }, 180000);
 });
 
 // Test aislado y determinístico para el cálculo de madurezGlobalPct: replica
@@ -395,11 +466,16 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       .send({ preguntaId: preguntaLegal.id, valorCumplimiento: 'NO_CUMPLE' })
       .expect(201);
 
+    // Completa el resto con el mismo criterio (gestión al máximo, legal en
+    // NO_CUMPLE) para poder finalizar. El global debe seguir en 100: todas las
+    // dimensiones de gestión quedan en 100% y la legal se excluye del promedio.
+    await responderTodo(app, token, { escala: 5, legal: 'NO_CUMPLE' });
+
     const finalizarRes = await request(app.getHttpServer())
       .post(`/encuestas/${token}/finalizar`)
       .expect(201);
     const body = finalizarRes.body as { madurezGlobalPct: string | number };
 
     expect(Number(body.madurezGlobalPct)).toBe(100);
-  }, 15000);
+  }, 180000);
 });
