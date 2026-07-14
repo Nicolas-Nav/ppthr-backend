@@ -553,7 +553,7 @@ export async function renderPdf(
   doc
     .fillColor(MINT)
     .fontSize(15)
-    .text(`      ${datos.madurezGlobalPct}% de madurez global`);
+    .text(`      ${datos.madurezGlobalPct.toFixed(2)}% de madurez global`);
   doc
     .fillColor('#CFD8EA')
     .font('Helvetica')
@@ -607,7 +607,7 @@ export async function renderPdf(
       .fillColor(fgEstado(fila.estado))
       .font('Helvetica-Bold')
       .fontSize(10)
-      .text(`${fila.porcentaje}%`, izq + colArea, y0 + 5, {
+      .text(`${fila.porcentaje.toFixed(2)}%`, izq + colArea, y0 + 5, {
         width: colPct,
         align: 'center',
       });
@@ -696,7 +696,7 @@ export async function renderPdf(
   }
   for (const d of masBajas.slice(0, 3 - prioridades.length)) {
     prioridades.push(
-      `Ordenar «${d.dimension}» — hoy en ${d.porcentaje}%, de las áreas más bajas del diagnóstico.`,
+      `Ordenar «${d.dimension}» — hoy en ${d.porcentaje.toFixed(2)}%, de las áreas más bajas del diagnóstico.`,
     );
   }
   if (prioridades.length > 0) {
@@ -765,7 +765,7 @@ export async function renderPdf(
         .fillColor(NAVY)
         .font('Helvetica-Bold')
         .fontSize(26)
-        .text(`${d.porcentaje}%`, xT, yT + 24, {
+        .text(`${d.porcentaje.toFixed(2)}%`, xT, yT + 24, {
           width: anchoTarjeta,
           align: 'center',
         });
