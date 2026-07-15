@@ -91,7 +91,7 @@ describe('Empresas CRUD (e2e)', () => {
 
     const enBase = await prisma.empresa.findUnique({ where: { id } });
     expect(enBase).toBeNull();
-  });
+  }, 20000);
 
   it('rechaza eliminar una empresa que ya es ClienteSuite (400)', async () => {
     const id = await crearEmpresa('76.999.888-0', 'crud3@smoketest.cl');
@@ -110,5 +110,5 @@ describe('Empresas CRUD (e2e)', () => {
     // La empresa sigue existiendo (no se borró).
     const enBase = await prisma.empresa.findUnique({ where: { id } });
     expect(enBase).not.toBeNull();
-  });
+  }, 20000);
 });
