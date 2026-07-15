@@ -33,6 +33,8 @@ describe('Clientes Suite (e2e)', () => {
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test Clientes Suite SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-4',
         tamano: 'Pequeña',
         sector: 'Servicios',

@@ -35,6 +35,8 @@ describe('Solicitudes (e2e)', () => {
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test Solicitudes SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-6',
         tamano: 'Pequeña',
         sector: 'Servicios',

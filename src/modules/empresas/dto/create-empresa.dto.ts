@@ -1,4 +1,6 @@
 import {
+  Equals,
+  IsBoolean,
   IsEmail,
   IsInt,
   IsNotEmpty,
@@ -54,4 +56,16 @@ export class CreateEmpresaDto {
   @IsOptional()
   @IsString({ message: 'La industria del cliente debe ser texto.' })
   industriaCliente?: string;
+
+  // Consentimiento Ley 21.719: obligatorio. Debe llegar en true — sin él no se
+  // crea la empresa (la fecha se estampa en el servicio, no la manda el cliente).
+  @IsBoolean({ message: 'El consentimiento debe ser un valor booleano.' })
+  @Equals(true, {
+    message: 'Debes aceptar la Política de Privacidad para continuar.',
+  })
+  aceptoPrivacidad!: boolean;
+
+  @IsString({ message: 'La versión de la política debe ser texto.' })
+  @IsNotEmpty({ message: 'Falta la versión de la política de privacidad.' })
+  versionPolitica!: string;
 }

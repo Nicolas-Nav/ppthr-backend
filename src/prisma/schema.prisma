@@ -88,6 +88,13 @@ model Empresa {
   region            String
   createdAt         DateTime @default(now())
 
+  // Consentimiento Ley 21.719: se registra al crear la empresa (la casilla es
+  // obligatoria en el formulario). versionPolitica guarda QUÉ versión aceptó y
+  // fechaConsentimiento se estampa del lado del servidor como respaldo legal.
+  aceptoPrivacidad     Boolean   @default(false)
+  versionPolitica      String?
+  fechaConsentimiento  DateTime?
+
   diagnosticos   Diagnostico[]
   solicitudes    Solicitud[]
   clienteSuite   ClienteSuite?
