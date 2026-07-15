@@ -2,15 +2,17 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
-// Paleta de marca (igual a globals.css del frontend).
-const NAVY = '#0c1a33';
-const NAVY_800 = '#112444';
-const EMERALD = '#14a47a';
-const EMERALD_700 = '#0c7d5b';
-const PAPER = '#f4f6fb';
-const INK = '#0c1a33';
-const MUTED = '#64748b';
-const LINE = '#e2e8f0';
+// Paleta de marca: valores tomados 1:1 de los tokens de globals.css del
+// frontend (no se inventan colores ni se usan los del HTML de referencia).
+const NAVY = '#0c1a33'; // --navy-900 / --ink
+const NAVY_800 = '#112444'; // --navy-800
+const EMERALD = '#14a47a'; // --emerald-500
+const EMERALD_700 = '#0c7d5b'; // --emerald-700
+const PAPER = '#f7f9f8'; // --paper
+const INK = '#0c1a33'; // --ink
+const MUTED = '#7c8794'; // --muted
+const LINE = '#dfe6e4'; // --line
+const ONDARK_SOFT = '#a9b6c4'; // --ondark-soft
 
 @Injectable()
 export class CorreosService {
@@ -88,7 +90,7 @@ export class CorreosService {
         <!-- Header -->
         <tr><td style="background:${NAVY};padding:26px 32px 22px;">
           <div style="font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;letter-spacing:.5px;color:#ffffff;">PPT<span style="color:${EMERALD};">HR</span></div>
-          <div style="margin-top:3px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#8ea3c4;">Diagnóstico de Madurez en RR.HH.</div>
+          <div style="margin-top:3px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:${ONDARK_SOFT};">Diagnóstico de Madurez en RR.HH.</div>
         </td></tr>
         <tr><td style="height:3px;background:${EMERALD};line-height:3px;font-size:0;">&nbsp;</td></tr>
         <!-- Body -->
