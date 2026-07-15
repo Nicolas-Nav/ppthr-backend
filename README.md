@@ -154,7 +154,7 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 ## Pendiente conocido
 
 - Panel de reportes internos agregados del administrador (`Reportes_Internos_Indicadores_Administrador.docx`) — data anonimizada de toda la cartera (madurez agregada, brechas frecuentes, benchmarking, conversión). Es el módulo grande que queda de P3.
-- SMTP real (credenciales + deliverability) para producción — hoy `CorreosService` degrada sin romper si no hay config.
+- SMTP configurado con **Gmail** (App Password) y probado — los 3 correos salen con plantilla HTML de marca (`multipart` html + text). Falta para producción: remitente propio `@ppthr.cl` (Google Workspace) y `JWT_SECRET` real (hoy `changeme`). `CorreosService` igual degrada sin romper si no hay config.
 - `CLAUDE_API_KEY` con saldo — el flujo de informes con IA funciona, pero la cuenta Anthropic está en $0 (externo, no bloquea código).
 - **Conectar el borrador libre del Marco** (`marco_libre`, por token) al `MarcoEstrategico` real (1:1 con `ClienteSuite`) cuando el lead se convierta en cliente — hoy son dos caminos separados.
 - Endpoint **público** para crear `Solicitud` desde los botones "Solicitar plan" de resultados (hoy `/solicitudes` es solo ADMIN).
