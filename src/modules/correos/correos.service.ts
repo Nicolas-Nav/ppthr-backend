@@ -2,6 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
+// Paleta de marca (igual a globals.css del frontend).
+const NAVY = '#0c1a33';
+const NAVY_800 = '#112444';
+const EMERALD = '#14a47a';
+const EMERALD_700 = '#0c7d5b';
+const PAPER = '#f4f6fb';
+const INK = '#0c1a33';
+const MUTED = '#64748b';
+const LINE = '#e2e8f0';
+
 @Injectable()
 export class CorreosService {
   private readonly logger = new Logger(CorreosService.name);
@@ -27,14 +37,77 @@ export class CorreosService {
     to: string;
     subject: string;
     text: string;
+    html: string;
   }): Promise<void> {
     try {
-      await this.transporter.sendMail(mensaje);
+      await this.transporter.sendMail({
+        from: this.configService.get<string>('SMTP_USER'),
+        ...mensaje,
+      });
     } catch (error) {
       this.logger.warn(
         `No se pudo enviar el correo a ${mensaje.to} (asunto: "${mensaje.subject}"): ${error instanceof Error ? error.message : error}`,
       );
     }
+  }
+
+  // Plantilla HTML de marca, a prueba de clientes de correo (tablas + estilos
+  // inline, sin fuentes web ni flexbox — Gmail/Outlook las descartan). Devuelve
+  // el documento completo listo para el campo "html".
+  private plantilla(opts: {
+    titulo: string;
+    preheader: string;
+    parrafos: string[];
+    cta?: { texto: string; url: string };
+  }): string {
+    const { titulo, preheader, parrafos, cta } = opts;
+    const parrafosHtml = parrafos
+      .map(
+        (p) =>
+          `<p style="margin:0 0 14px;color:${INK};font-size:15px;line-height:1.6;">${p}</p>`,
+      )
+      .join('');
+    const botonHtml = cta
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 4px;">
+           <tr><td style="border-radius:10px;background:${EMERALD};">
+             <a href="${cta.url}" target="_blank"
+                style="display:inline-block;padding:13px 26px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
+               ${cta.texto}
+             </a>
+           </td></tr>
+         </table>`
+      : '';
+
+    return `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title></head>
+<body style="margin:0;padding:0;background:${PAPER};-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid ${LINE};font-family:Arial,Helvetica,sans-serif;">
+        <!-- Header -->
+        <tr><td style="background:${NAVY};padding:26px 32px 22px;">
+          <div style="font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;letter-spacing:.5px;color:#ffffff;">PPT<span style="color:${EMERALD};">HR</span></div>
+          <div style="margin-top:3px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#8ea3c4;">Diagnóstico de Madurez en RR.HH.</div>
+        </td></tr>
+        <tr><td style="height:3px;background:${EMERALD};line-height:3px;font-size:0;">&nbsp;</td></tr>
+        <!-- Body -->
+        <tr><td style="padding:30px 32px 26px;">
+          <h1 style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.3;color:${NAVY_800};">${titulo}</h1>
+          ${parrafosHtml}
+          ${botonHtml}
+        </td></tr>
+        <!-- Footer -->
+        <tr><td style="padding:20px 32px 26px;border-top:1px solid ${LINE};">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:${MUTED};">
+            Este es un correo automático de <span style="color:${EMERALD_700};font-weight:700;">PPT HR Solutions</span>.<br>
+            <a href="https://ppthr.cl" target="_blank" style="color:${MUTED};text-decoration:underline;">ppthr.cl</a>
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
   }
 
   async avisoFormularioCompletado(
@@ -47,10 +120,19 @@ export class CorreosService {
       );
       return;
     }
+    const titulo = 'Nueva empresa registrada';
     await this.enviar({
       to: correoAdmin,
       subject: `Nueva empresa registrada: ${empresaNombre}`,
       text: `${empresaNombre} completó el formulario de diagnóstico.`,
+      html: this.plantilla({
+        titulo,
+        preheader: `${empresaNombre} completó el formulario de diagnóstico.`,
+        parrafos: [
+          `<strong>${empresaNombre}</strong> completó el formulario y comenzó su diagnóstico de madurez.`,
+          'Ya puedes verla en el panel de empresas para hacerle seguimiento.',
+        ],
+      }),
     });
   }
 
@@ -58,10 +140,19 @@ export class CorreosService {
     correoCliente: string,
     empresaNombre: string,
   ): Promise<void> {
+    const titulo = 'Tu diagnóstico está completo';
     await this.enviar({
       to: correoCliente,
       subject: 'Tu Informe Ejecutivo de PPT HR está listo',
-      text: `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado.`,
+      text: `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo llegará pronto a este correo.`,
+      html: this.plantilla({
+        titulo,
+        preheader: 'Completaste tu diagnóstico de madurez en RR.HH.',
+        parrafos: [
+          `Hola <strong>${empresaNombre}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
+          'Nuestro equipo está preparando tu <strong>Informe Ejecutivo</strong> y te lo enviaremos a este mismo correo en las próximas horas. No tienes que hacer nada más.',
+        ],
+      }),
     });
   }
 
@@ -75,10 +166,20 @@ export class CorreosService {
   ): Promise<void> {
     const frontendUrl = this.configService.get<string>('app.frontendUrl');
     const link = `${frontendUrl}/encuesta/${token}`;
+    const titulo = 'Continúa tu diagnóstico cuando quieras';
     await this.enviar({
       to: correoCliente,
       subject: 'Continúa tu Diagnóstico de Madurez — PPT HR',
       text: `Hola ${empresaNombre}, este es tu link para continuar tu diagnóstico donde lo dejaste:\n${link}\n\nGuárdalo, lo puedes usar cuando quieras.`,
+      html: this.plantilla({
+        titulo,
+        preheader: 'Guarda este link para retomar tu diagnóstico donde lo dejaste.',
+        parrafos: [
+          `Hola <strong>${empresaNombre}</strong>, empezaste tu Diagnóstico de Madurez en RR.HH.`,
+          'Puedes retomarlo donde lo dejaste con el botón de abajo. <strong>Guarda este correo</strong>: es tu única forma de volver a tu diagnóstico.',
+        ],
+        cta: { texto: 'Continuar mi diagnóstico', url: link },
+      }),
     });
   }
 }
