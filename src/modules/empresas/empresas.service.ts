@@ -18,7 +18,11 @@ export class EmpresasService {
   ) {}
 
   async create(dto: CreateEmpresaDto) {
-    const empresa = await this.prisma.empresa.create({ data: dto });
+    // La fecha del consentimiento la pone el servidor (no se confía en el
+    // cliente): es el respaldo con hora real de cuándo se aceptó la política.
+    const empresa = await this.prisma.empresa.create({
+      data: { ...dto, fechaConsentimiento: new Date() },
+    });
 
     const adminEmail = this.configService.get<string>('app.adminEmail');
     if (adminEmail) {

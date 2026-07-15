@@ -33,6 +33,8 @@ describe('Usuarios (e2e)', () => {
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test Usuarios SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-5',
         tamano: 'Pequeña',
         sector: 'Servicios',

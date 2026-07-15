@@ -20,6 +20,8 @@ describe('Empresas CRUD (e2e)', () => {
   async function crearEmpresa(rut: string, correo: string): Promise<number> {
     const res = await request(app.getHttpServer()).post('/empresas').send({
       razonSocial: 'Smoke CRUD SpA',
+      aceptoPrivacidad: true,
+      versionPolitica: 'test',
       rut,
       tamano: 'Pequeña',
       sector: 'Servicios',

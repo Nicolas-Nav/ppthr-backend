@@ -137,6 +137,8 @@ describe('Flujo de encuesta (e2e)', () => {
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-1',
         tamano: 'Pequeña',
         sector: 'Servicios',
@@ -423,6 +425,8 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test Global Score SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-2',
         tamano: 'Pequeña',
         sector: 'Servicios',

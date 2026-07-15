@@ -165,6 +165,8 @@ describe('Informes (e2e)', () => {
       .post('/empresas')
       .send({
         razonSocial: 'Smoke Test Informes SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
         rut: '76.999.888-7',
         tamano: 'Pequeña',
         sector: 'Servicios',
