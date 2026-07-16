@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
+import { AuditoriaService } from './common/audit/auditoria.service';
+import { AuditoriaInterceptor } from './common/interceptors/auditoria.interceptor';
 import { EmpresasModule } from './modules/empresas/empresas.module';
 import { EncuestasModule } from './modules/encuestas/encuestas.module';
 import { PreguntasModule } from './modules/preguntas/preguntas.module';
@@ -30,6 +33,10 @@ import databaseConfig from './config/database.config';
     MarcoEstrategicoModule,
     ClientesSuiteModule,
     SolicitudesModule,
+  ],
+  providers: [
+    AuditoriaService,
+    { provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor },
   ],
 })
 export class AppModule {}
