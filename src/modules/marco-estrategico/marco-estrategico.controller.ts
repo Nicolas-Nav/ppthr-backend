@@ -14,6 +14,7 @@ import { ActualizarMarcoEstrategicoDto } from './dto/actualizar-marco-estrategic
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
+import { Auditoria } from '../../common/decorators/auditoria.decorator';
 
 @Controller('marco-estrategico')
 export class MarcoEstrategicoController {
@@ -23,11 +24,13 @@ export class MarcoEstrategicoController {
 
   // ── Página libre (sin login), por token de navegador ──────────────────────
   @Get('libre/:token')
+  @Auditoria('LEER', 'marco_libre')
   obtenerLibre(@Param('token') token: string) {
     return this.marcoEstrategicoService.obtenerLibre(token);
   }
 
   @Put('libre/:token')
+  @Auditoria('ACTUALIZAR', 'marco_libre')
   guardarLibre(
     @Param('token') token: string,
     @Body() dto: Record<string, unknown>,
@@ -47,6 +50,7 @@ export class MarcoEstrategicoController {
   // ── Por ClienteSuite (con login) ──────────────────────────────────────────
   @Get(':clienteSuiteId')
   @UseGuards(JwtAuthGuard)
+  @Auditoria('LEER', 'marco_estrategico')
   obtener(
     @Param('clienteSuiteId', ParseIntPipe) clienteSuiteId: number,
     @CurrentUser() user: JwtPayload,
@@ -59,6 +63,7 @@ export class MarcoEstrategicoController {
 
   @Put(':clienteSuiteId')
   @UseGuards(JwtAuthGuard)
+  @Auditoria('ACTUALIZAR', 'marco_estrategico')
   actualizar(
     @Param('clienteSuiteId', ParseIntPipe) clienteSuiteId: number,
     @Body() dto: ActualizarMarcoEstrategicoDto,

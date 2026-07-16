@@ -70,6 +70,14 @@ enum EstadoSolicitud {
   PAGADO
 }
 
+enum AccionAuditoria {
+  CREAR
+  LEER
+  ACTUALIZAR
+  ELIMINAR
+  EXPORTAR
+}
+
 // ---------------- Sector 1 · Empresa Lead (posible cliente) ----------------
 
 model Empresa {
@@ -291,4 +299,23 @@ model MarcoLibre {
   updatedAt  DateTime @updatedAt
 
   @@map("marco_libre")
+}
+
+// Registro de auditoría (SEG-02): tabla de solo inserción — se anota cada
+// crear/leer/actualizar/eliminar/exportar sobre datos personales. No se
+// actualiza ni se borra (ver el REVOKE en la migración). No tiene relaciones
+// para que un borrado en otra tabla nunca arrastre ni bloquee la evidencia.
+model RegistroAuditoria {
+  id             Int             @id @default(autoincrement())
+  timestamp      DateTime        @default(now())
+  usuarioId      Int?
+  clienteSuiteId Int?
+  accion         AccionAuditoria
+  recurso        String
+  recursoId      String?
+  ip             String?
+
+  @@index([recurso, recursoId])
+  @@index([usuarioId])
+  @@map("registro_auditoria")
 }

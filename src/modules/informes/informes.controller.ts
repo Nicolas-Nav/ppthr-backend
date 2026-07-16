@@ -15,6 +15,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
+import { Auditoria } from '../../common/decorators/auditoria.decorator';
 
 @Controller('informes')
 @UseGuards(JwtAuthGuard)
@@ -24,6 +25,7 @@ export class InformesController {
   @Post('diagnostico/:diagnosticoId/:tipo')
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
+  @Auditoria('CREAR', 'informes_generados')
   generar(
     @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
     @Param('tipo') tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
@@ -32,6 +34,7 @@ export class InformesController {
   }
 
   @Get('diagnostico/:diagnosticoId')
+  @Auditoria('LEER', 'informes_generados')
   listarPorDiagnostico(
     @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
     @CurrentUser() user: JwtPayload,
@@ -42,11 +45,13 @@ export class InformesController {
   @Patch(':id/activar')
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
+  @Auditoria('ACTUALIZAR', 'informes_generados')
   activar(@Param('id', ParseIntPipe) id: number) {
     return this.informesService.activar(id);
   }
 
   @Post(':id/descargar')
+  @Auditoria('EXPORTAR', 'informes_generados')
   async descargar(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtPayload,
