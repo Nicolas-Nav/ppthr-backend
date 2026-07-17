@@ -15,6 +15,7 @@ import { CorreosModule } from './modules/correos/correos.module';
 import { MarcoEstrategicoModule } from './modules/marco-estrategico/marco-estrategico.module';
 import { ClientesSuiteModule } from './modules/clientes-suite/clientes-suite.module';
 import { SolicitudesModule } from './modules/solicitudes/solicitudes.module';
+import { ReportesModule } from './modules/reportes/reportes.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 
@@ -33,6 +34,7 @@ import databaseConfig from './config/database.config';
     MarcoEstrategicoModule,
     ClientesSuiteModule,
     SolicitudesModule,
+    ReportesModule,
   ],
   providers: [
     AuditoriaService,
