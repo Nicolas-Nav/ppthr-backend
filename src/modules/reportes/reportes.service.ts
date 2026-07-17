@@ -6,11 +6,23 @@ export interface Conteo {
   n: number;
 }
 
+export interface Promedio {
+  label: string;
+  promedio: number;
+}
+
+const SERVICIO_LABEL: Record<string, string> = {
+  PLAN_ACCION: 'Plan de Acción',
+  ACOMPANAMIENTO: 'Acompañamiento',
+};
+
 // Panel interno de PPT HR (SEG-04 / Ley 21.719): SOLO datos agregados y
-// anonimizados — nunca se devuelve una empresa identificable. Fase 1 del doc
-// "Reportes_Internos_Indicadores_Administrador": Cartera (A), Madurez (B) y
-// Conversión (F). Brechas / benchmarking / uso (C, D, E, G) quedan para cuando
-// haya volumen.
+// anonimizados — nunca se devuelve una empresa identificable. Cubre las
+// familias A (Cartera), B (Madurez) y F (Conversión) del doc
+// "Reportes_Internos_Indicadores_Administrador". Brechas (C), benchmarking (D),
+// cumplimiento agregado (E) y uso del producto (G) quedan para cuando haya
+// volumen / instrumentación de eventos. MRR y retención quedan pendientes hasta
+// modelar facturación recurrente.
 @Injectable()
 export class ReportesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -18,13 +30,35 @@ export class ReportesService {
   private aConteos(
     filas: Array<{ _count: { _all: number } }>,
     campo: string,
+    etiquetas?: Record<string, string>,
   ): Conteo[] {
     return filas
-      .map((f) => ({
-        label: String((f as Record<string, unknown>)[campo] ?? '—'),
-        n: f._count._all,
-      }))
+      .map((f) => {
+        const clave = String((f as Record<string, unknown>)[campo] ?? '—');
+        return { label: etiquetas?.[clave] ?? clave, n: f._count._all };
+      })
       .sort((a, b) => b.n - a.n);
+  }
+
+  // Promedio de un valor agrupado por una clave (para madurez por sector/tamaño
+  // y evolución), calculado en memoria: Prisma no agrupa por campo de relación.
+  private promedioPorGrupo<T>(
+    items: T[],
+    clave: (x: T) => string,
+    valor: (x: T) => number,
+  ): Map<string, number> {
+    const acc = new Map<string, { suma: number; n: number }>();
+    for (const it of items) {
+      const k = clave(it);
+      const prev = acc.get(k) ?? { suma: 0, n: 0 };
+      prev.suma += valor(it);
+      prev.n += 1;
+      acc.set(k, prev);
+    }
+    const out = new Map<string, number>();
+    for (const [k, { suma, n }] of acc)
+      out.set(k, Math.round(suma / Math.max(1, n)));
+    return out;
   }
 
   async resumen() {
@@ -33,7 +67,9 @@ export class ReportesService {
       totalClientesSuite,
       porTamano,
       porSector,
+      porRubro,
       porRegion,
+      serviciosContratados,
       completados,
       iniciados,
       avgMadurez,
@@ -41,15 +77,21 @@ export class ReportesService {
       porDimensionRaw,
       totalSolicitudes,
       ingresos,
+      empresasConServicio,
+      empresasConCompletado,
+      completadosDetalle,
     ] = await Promise.all([
       this.prisma.empresa.count(),
       this.prisma.clienteSuite.count(),
       this.prisma.empresa.groupBy({ by: ['tamano'], _count: { _all: true } }),
       this.prisma.empresa.groupBy({ by: ['sector'], _count: { _all: true } }),
+      this.prisma.empresa.groupBy({ by: ['rubro'], _count: { _all: true } }),
       this.prisma.empresa.groupBy({ by: ['region'], _count: { _all: true } }),
+      this.prisma.solicitud.groupBy({
+        by: ['tipoServicio'],
+        _count: { _all: true },
+      }),
       this.prisma.diagnostico.count({ where: { estado: 'COMPLETADO' } }),
-      // "Iniciados" = empezó a responder (INICIADO) o terminó (COMPLETADO);
-      // FORMULARIO es solo dejó los datos, aún no responde.
       this.prisma.diagnostico.count({
         where: { estado: { in: ['INICIADO', 'COMPLETADO'] } },
       }),
@@ -70,6 +112,18 @@ export class ReportesService {
       this.prisma.solicitud.aggregate({
         where: { estado: 'PAGADO' },
         _sum: { montoUf: true },
+      }),
+      this.prisma.empresa.count({ where: { solicitudes: { some: {} } } }),
+      this.prisma.empresa.count({
+        where: { diagnosticos: { some: { estado: 'COMPLETADO' } } },
+      }),
+      this.prisma.diagnostico.findMany({
+        where: { estado: 'COMPLETADO', madurezGlobalPct: { not: null } },
+        select: {
+          madurezGlobalPct: true,
+          fecha: true,
+          empresa: { select: { sector: true, tamano: true } },
+        },
       }),
     ]);
 
@@ -92,13 +146,49 @@ export class ReportesService {
       }))
       .sort((a, b) => a.promedio - b.promedio);
 
+    // Madurez por industria (sector) y por tamaño, desde los completados.
+    const val = (d: (typeof completadosDetalle)[number]) =>
+      Number(d.madurezGlobalPct);
+    const sectorMap = this.promedioPorGrupo(
+      completadosDetalle,
+      (d) => d.empresa.sector,
+      val,
+    );
+    const tamanoMap = this.promedioPorGrupo(
+      completadosDetalle,
+      (d) => d.empresa.tamano,
+      val,
+    );
+    const madurezPorSector: Promedio[] = [...sectorMap]
+      .map(([label, promedio]) => ({ label, promedio }))
+      .sort((a, b) => b.promedio - a.promedio);
+    const madurezPorTamano: Promedio[] = [...tamanoMap]
+      .map(([label, promedio]) => ({ label, promedio }))
+      .sort((a, b) => b.promedio - a.promedio);
+
+    // Evolución de la madurez por mes (una empresa puede rediagnosticarse).
+    const mesMap = this.promedioPorGrupo(
+      completadosDetalle,
+      (d) => d.fecha.toISOString().slice(0, 7), // YYYY-MM
+      val,
+    );
+    const evolucion = [...mesMap]
+      .map(([mes, promedio]) => ({ mes, promedio }))
+      .sort((a, b) => a.mes.localeCompare(b.mes));
+
     return {
       cartera: {
         totalEmpresas,
         totalClientesSuite,
         porTamano: this.aConteos(porTamano, 'tamano'),
         porSector: this.aConteos(porSector, 'sector'),
+        porRubro: this.aConteos(porRubro, 'rubro'),
         porRegion: this.aConteos(porRegion, 'region'),
+        serviciosContratados: this.aConteos(
+          serviciosContratados,
+          'tipoServicio',
+          SERVICIO_LABEL,
+        ),
       },
       madurez: {
         diagnosticosCompletados: completados,
@@ -108,6 +198,9 @@ export class ReportesService {
             : null,
         porNivel,
         porDimension,
+        porSector: madurezPorSector,
+        porTamano: madurezPorTamano,
+        evolucion,
       },
       conversion: {
         leads: totalEmpresas,
@@ -115,8 +208,15 @@ export class ReportesService {
         diagnosticosCompletados: completados,
         tasaFinalizacion:
           iniciados > 0 ? Math.round((completados / iniciados) * 100) : null,
+        // % de empresas que, habiendo completado el diagnóstico, pasaron a un
+        // servicio (tienen al menos una solicitud).
+        conversionServicioPct:
+          empresasConCompletado > 0
+            ? Math.round((empresasConServicio / empresasConCompletado) * 100)
+            : null,
         solicitudes: totalSolicitudes,
-        ingresosUf: ingresos._sum.montoUf != null ? Number(ingresos._sum.montoUf) : 0,
+        ingresosUf:
+          ingresos._sum.montoUf != null ? Number(ingresos._sum.montoUf) : 0,
       },
     };
   }
