@@ -48,7 +48,14 @@ export class ClientesSuiteService {
     this.assertPropietario(user, id);
     return this.prisma.clienteSuite.findUnique({
       where: { id },
-      include: { empresa: true, usuarios: true, marcoEstrategico: true },
+      include: {
+        // Incluye los diagnósticos de la empresa (los usa la Suite del cliente
+        // para "Mi Diagnóstico" y "Mis Informes"), más recientes primero.
+        empresa: { include: { diagnosticos: { orderBy: { fecha: 'desc' } } } },
+        // Nunca exponer passwordHash: se seleccionan solo los campos seguros.
+        usuarios: { select: { id: true, nombre: true, correo: true, rol: true } },
+        marcoEstrategico: true,
+      },
     });
   }
 
