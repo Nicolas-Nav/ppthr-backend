@@ -127,6 +127,19 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 `JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). En cambio `GET/PUT /marco-estrategico/libre/:token` y `POST /marco-estrategico/revisar-ia` son **públicos** (respaldan la página libre del Marco). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
 
+### Rate limiting
+
+`@nestjs/throttler` con `ThrottlerGuard` global (`APP_GUARD`), cuenta por IP (`req.ip`, respeta el `trust proxy` de `main.ts`):
+
+- **Global:** 100 req/min — holgado a propósito para la encuesta, que hace muchos `POST` de respuestas.
+- **`POST /auth/login`:** 10/min — fuerza bruta de contraseñas.
+- **`POST /marco-estrategico/revisar-ia`:** 5/min — cada llamada consume API de IA (costo).
+- **`POST /empresas`:** 5/min — spam de empresas basura (endpoint público de captación).
+
+Al superar el límite responde **429 Too Many Requests**. Los límites por endpoint van con `@Throttle({ default: { ttl, limit } })`.
+
+**Inyección SQL:** cubierta por Prisma, que parametriza todas las queries; no hay `$queryRaw`/`$executeRaw` en el código.
+
 ## Solicitudes
 
 `Solicitud` (Plan de Acción / Acompañamiento) hoy se dispara por WhatsApp (ver botones del Motor), no por un formulario — el admin la registra a mano y le hace seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`). Todas las rutas son solo ADMIN:
