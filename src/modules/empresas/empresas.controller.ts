@@ -16,11 +16,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Auditoria } from '../../common/decorators/auditoria.decorator';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('empresas')
 export class EmpresasController {
   constructor(private readonly empresasService: EmpresasService) {}
 
+  // Público (captación): límite contra spam de empresas basura. 5/min por IP.
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @Post()
   @Auditoria('CREAR', 'empresas')
   create(@Body() dto: CreateEmpresaDto) {
