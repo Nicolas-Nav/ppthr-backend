@@ -248,26 +248,29 @@ export class InformesService {
     diagnosticoId: number,
     nTrabajadores: number,
   ): Promise<DatosDeterministas> {
-    const [diagnostico, resultados, brechasLegales] = await Promise.all([
-      this.prisma.diagnostico.findUniqueOrThrow({
-        where: { id: diagnosticoId },
-      }),
-      this.prisma.dimensionResultado.findMany({
-        where: { diagnosticoId },
-        orderBy: { porcentaje: 'desc' },
-      }),
-      // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
-      // con tope de multa; se suma el máximo del rango, como en el Motor.
-      this.prisma.respuestaDiagnostico.findMany({
-        where: {
-          diagnosticoId,
-          esBrecha: true,
-          valorCumplimiento: 'NO_CUMPLE',
-          pregunta: { multaUtmMax: { not: null } },
-        },
-        include: { pregunta: { select: { multaUtmMax: true } } },
-      }),
-    ]);
+    const [diagnostico, resultados, brechasLegales, nCriterios] =
+      await Promise.all([
+        this.prisma.diagnostico.findUniqueOrThrow({
+          where: { id: diagnosticoId },
+        }),
+        this.prisma.dimensionResultado.findMany({
+          where: { diagnosticoId },
+          orderBy: { porcentaje: 'desc' },
+        }),
+        // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
+        // con tope de multa; se suma el máximo del rango, como en el Motor.
+        this.prisma.respuestaDiagnostico.findMany({
+          where: {
+            diagnosticoId,
+            esBrecha: true,
+            valorCumplimiento: 'NO_CUMPLE',
+            pregunta: { multaUtmMax: { not: null } },
+          },
+          include: { pregunta: { select: { multaUtmMax: true } } },
+        }),
+        // Alcance: nº total de criterios (respuestas) evaluados en el diagnóstico.
+        this.prisma.respuestaDiagnostico.count({ where: { diagnosticoId } }),
+      ]);
 
     const madurezGlobalPct = Number(diagnostico.madurezGlobalPct ?? 0);
     const multaUtmTotal = brechasLegales.reduce(
@@ -291,6 +294,7 @@ export class InformesService {
       rotacionClp: costoRotacionClp(nTrabajadores),
       nTrabajadores,
       estructuraRecomendada: estructuraRecomendada(nTrabajadores),
+      nCriterios,
     };
   }
 }

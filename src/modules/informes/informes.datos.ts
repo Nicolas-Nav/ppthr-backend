@@ -106,4 +106,5 @@ export interface DatosDeterministas {
   rotacionClp: number;
   nTrabajadores: number;
   estructuraRecomendada: number;
+  nCriterios: number;
 }
