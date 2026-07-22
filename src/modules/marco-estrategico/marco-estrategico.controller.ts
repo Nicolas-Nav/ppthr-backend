@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { Throttle } from '@nestjs/throttler';
 import { MarcoEstrategicoService } from './marco-estrategico.service';
 import { ActualizarMarcoEstrategicoDto } from './dto/actualizar-marco-estrategico.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -42,6 +43,8 @@ export class MarcoEstrategicoController {
   }
 
   // Revisión de coherencia con IA — pública (recibe el borrador, no lee la BD).
+  // Límite estricto: cada llamada consume API de IA (costo). 5 por minuto por IP.
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @Post('revisar-ia')
   revisarConIA(@Body() dto: Record<string, unknown>) {
     return this.marcoEstrategicoService.revisarConIA(dto);

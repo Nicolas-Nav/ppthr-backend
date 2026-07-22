@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditoriaService } from './common/audit/auditoria.service';
 import { AuditoriaInterceptor } from './common/interceptors/auditoria.interceptor';
@@ -22,6 +23,10 @@ import databaseConfig from './config/database.config';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [appConfig, databaseConfig] }),
+    // Rate limiting global: 100 req/min por IP (holgado para la encuesta, que
+    // hace muchos POST de respuestas). Los endpoints sensibles (login, IA) llevan
+    // un @Throttle más estricto. Usa req.ip, que respeta el trust proxy de main.ts.
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     PrismaModule,
     EmpresasModule,
     EncuestasModule,
@@ -39,6 +44,7 @@ import databaseConfig from './config/database.config';
   providers: [
     AuditoriaService,
     { provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
 export class AppModule {}
