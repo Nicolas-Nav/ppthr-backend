@@ -20,6 +20,7 @@ Redacta estas partes:
 - fortalezas: 2 a 3 cosas que ya están bien (apóyate en las dimensiones de mayor % de la entrada) y conviene mantener. Cada una: una frase que nombre la dimensión y explique por qué es una base sólida.
 - resumenFortalezas: 1 frase que resuma sobre qué bases sólidas se construye el resto (el "En resumen").
 - conclusion: cierre ejecutivo (máx. 6 líneas): dónde está la empresa, la prioridad inmediata y la invitación a avanzar con el Plan de Acción, sin presión.
+- pasosASeguir: lista de 5 a 6 pasos concretos ordenados en el tiempo, derivados del plan. Cada uno: cuando (etiqueta corta de horizonte, ej. "Esta semana", "Este mes", "Meses 2–3", "Meses 4–6", "6–12 meses") y accion (qué hacer en ese horizonte, una frase). El primero suele ser elegir las prioridades y asignar responsable/fecha; el segundo, cerrar los incumplimientos legales.
 
 No vender miedo. No amenazar con multas ni sanciones. El cumplimiento aparece como consecuencia natural del orden. "Ponemos el criterio de una gran empresa al alcance de la más pequeña." Sin tecnicismos innecesarios ni siglas en inglés. No inventar cifras que no estén en la entrada. Cualquier estimación de multas es referencial.
 ${FORMATO_SALIDA_JSON}
@@ -30,7 +31,8 @@ ${FORMATO_SALIDA_JSON}
   "planAccion": [{ "titulo": "", "prioridad": "CRITICO | IMPORTANTE | MEJORA", "plazo": "", "problema": "", "porQueImporta": "", "solucion": "", "comoHacerlo": "" }],
   "fortalezas": [""],
   "resumenFortalezas": "",
-  "conclusion": ""
+  "conclusion": "",
+  "pasosASeguir": [{ "cuando": "", "accion": "" }]
 }`;
 
 export const PROMPT_HOJA_RUTA = `Eres consultor senior de RR.HH. de PPT HR Solutions. A partir de las brechas del diagnóstico, construyes una Hoja de Ruta por etapas para una PYME chilena, pensada para presentarse en diapositivas. Ordenas las acciones por impacto y urgencia real (no por miedo a sanciones). Agrupas en tres horizontes: Mes 1 (orden inmediato), Meses 2–6 (base sólida), y 6 meses a 2 años (profesionalización). Cada acción debe ser concreta y accionable. Tono profesional, cercano y sin alarmismo. Español de Chile.

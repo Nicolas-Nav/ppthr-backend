@@ -2,6 +2,8 @@
 // Claude (ver la forma exacta de cada JSON en claude.prompts.ts) más los
 // datos de la empresa. Estructura basada en los entregables reales de
 // referencia (Informes entregables diagnostico/*.docx|pptx|xlsx).
+import { existsSync } from 'fs';
+import { join } from 'path';
 import PDFDocument from 'pdfkit';
 import PptxGenJS from 'pptxgenjs';
 import ExcelJS from 'exceljs';
@@ -9,6 +11,14 @@ import {
   formatearClpMillones,
   type DatosDeterministas,
 } from './informes.datos';
+
+// Imágenes fijas del informe (foto del fundador, línea de tiempo de trayectoria).
+// En prod viven en dist (nest-cli las copia); en dev se resuelven desde src.
+function assetPath(nombre: string): string {
+  const enDist = join(__dirname, 'assets', nombre);
+  if (existsSync(enDist)) return enDist;
+  return join(process.cwd(), 'src', 'modules', 'informes', 'assets', nombre);
+}
 
 const NAVY = '#13243F';
 const MINT = '#00C896';
@@ -40,6 +50,7 @@ export interface EjecutivoContenido {
   fortalezas: string[];
   resumenFortalezas: string;
   conclusion: string;
+  pasosASeguir: { cuando: string; accion: string }[];
 }
 
 export interface HojaRutaContenido {
@@ -161,7 +172,28 @@ const HORIZONTES: [string, string, string][] = [
 ];
 
 const QUIENES_SOMOS =
-  'PPT HR Solutions ayuda a las pequeñas y medianas empresas chilenas a ordenar su gestión de personas: medimos su madurez en RR.HH., cuantificamos en pesos el riesgo de no cumplir y entregamos un plan concreto para cerrarlo. Combinamos experiencia de terreno en grandes operaciones con un método propio —el PPT HR 6R— y herramientas digitales orientadas a la toma de decisiones. Unimos método y herramienta, dejando capacidades instaladas en tu empresa para que gestiones a tu gente con autonomía.';
+  'PPT HR Solutions ayuda a las pequeñas y medianas empresas chilenas a ordenar su gestión de personas: medimos su madurez en RR.HH., cuantificamos en pesos el riesgo de no cumplir y entregamos un plan concreto para cerrarlo. Combinamos experiencia de terreno en grandes operaciones con un método propio —el PPT HR 6R— y herramientas digitales.';
+
+// Cierre de la sección (va después de la Formación, como en el entregable real).
+const QUIENES_SOMOS_CIERRE =
+  'Combinamos experiencia práctica en grandes operaciones con una metodología propia, el modelo PPT HR 6R, y herramientas digitales orientadas a la toma de decisiones. Unimos método y herramienta, dejando capacidades instaladas en tu empresa para que gestiones a tu gente con autonomía.';
+
+// Bio del fundador (texto fijo, igual en todos los informes — tomado del entregable real).
+const BIO_PATRICIO =
+  'Patricio Pinto Troncoso, fundador. Más de 20 años en Gestión de Personas, como Business Partner y líder de Gestión de Personas, HRBP, Jefe, Subgerente y Gerente, en industrias de alta dotación: consumo masivo, agroindustria, retail, servicios y logística. Perfil orientado a procesos, datos e indicadores, con experiencia liderando transformaciones organizacionales, negociación colectiva y modelos de People Analytics. Actualmente cursa el Magíster en Dirección de Personas de la Universidad de los Andes.';
+
+const FORMACION_PATRICIO: string[] = [
+  'Magíster en Dirección de Personas — Universidad de los Andes (en curso).',
+  'Diplomado en Gestión para Profesionales — Universidad de Chile.',
+  'Ingeniero en Administración de Empresas, mención Recursos Humanos — INACAP.',
+];
+
+// Contexto de mercado (referencial): boilerplate fijo, no depende del diagnóstico
+// ni de la IA (tomado del entregable real). Se muestra en la sección Hoja de ruta.
+const CONTEXTO_MERCADO: string[] = [
+  'EY Work Reimagined 2025: 88% de las organizaciones ya usa IA, pero solo 28% logra un impacto transformador. Lo que separa a unas de otras es el orden interno —procesos y datos confiables— antes de la tecnología.',
+  'Deloitte: la analítica de personas y la gobernanza de datos (Ley 21.719) ya son estándar. Empezar por unos pocos KPIs simples, como propone este plan, es el primer paso realista.',
+];
 
 const NOTA_LEGAL =
   'Nota legal y metodológica. Las cifras de exposición y rotación son estimaciones de orden de magnitud con supuestos conservadores (rotación 20%, costo de reemplazo 50% del sueldo anual, referencia SHRM), no datos contables. Los puntos de cumplimiento deben validarse con un abogado laboral antes de ejecutarlos. Diagnóstico basado en los criterios respondidos a la fecha del informe.';
@@ -405,7 +437,10 @@ export async function renderPdf(
     ['Sector / Industria', empresa.sector],
     ['Rubro', empresa.rubro],
     ['Fecha del diagnóstico', formatearFecha(fechaGeneracion)],
-    ['Alcance', 'Madurez evaluada en 8 dimensiones de gestión de personas'],
+    [
+      'Alcance',
+      `${datos.nCriterios} criterios evaluados en 8 dimensiones de gestión de personas`,
+    ],
   ];
   const colEtiqueta = anchoUtil * 0.32;
   for (const [etiq, valor] of filasInfo) {
@@ -747,9 +782,10 @@ export async function renderPdf(
     });
   doc.y = yHeadF + 26 + 10;
   doc.x = izq;
-  // Tarjetas: las dimensiones que son Fortaleza (>=60%), hasta 3.
-  const fortDims = datos.semaforo
-    .filter((s) => s.estado === 'Fortaleza')
+  // Tarjetas: las 3 dimensiones más altas (sus fortalezas relativas). Siempre
+  // 3 tarjetas, como en el entregable real, aunque no todas superen el 60%.
+  const fortDims = [...datos.semaforo]
+    .sort((a, b) => b.porcentaje - a.porcentaje)
     .slice(0, 3);
   if (fortDims.length > 0) {
     const gap = 12;
@@ -1047,32 +1083,144 @@ export async function renderPdf(
     'El orden importa: primero se cierra el riesgo legal, luego se ordenan los fundamentos, después se consolida y mide, y por último se avanza a lo estratégico. El detalle acción por acción va en la Carta Gantt.',
     { size: 10.5 },
   );
-  for (const [horizonte, foco, logro] of HORIZONTES) {
+  // Tabla con encabezado navy y columna "Horizonte" coloreada por fase
+  // (rojo → ámbar → verde), como en el entregable real.
+  const colH = anchoUtil * 0.22;
+  const colF = anchoUtil * 0.26;
+  const colL = anchoUtil - colH - colF;
+  const bgFase = [REDBG, AMBERBG, MINTBG, MINTBG, MINTBG];
+  // Encabezado.
+  const yHeadHR = doc.y;
+  doc.rect(izq, yHeadHR, anchoUtil, 18).fill(NAVY);
+  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9.5);
+  doc.text('Horizonte', izq + 8, yHeadHR + 5, { width: colH - 12 });
+  doc.text('Foco', izq + colH + 8, yHeadHR + 5, { width: colF - 12 });
+  doc.text('Qué se logra', izq + colH + colF + 8, yHeadHR + 5, {
+    width: colL - 14,
+  });
+  doc.y = yHeadHR + 18;
+  doc.x = izq;
+  HORIZONTES.forEach(([horizonte, foco, logro], i) => {
+    // El Mes 1 lidera con la cifra real de exposición que se elimina al cerrar
+    // el riesgo legal (determinística); el resto es texto fijo.
+    const logroFinal =
+      horizonte === 'Mes 1' && datos.multaMaxClp > 0
+        ? `Cierra el riesgo de multa: hasta ${formatearClpMillones(datos.multaMaxClp)} de exposición eliminados.`
+        : logro;
     saltoSiHaceFalta(38);
     const y0 = doc.y;
-    doc.rect(izq, y0, anchoUtil, 34).fill(ICE);
+    const alto = 34;
+    // Celda Horizonte coloreada + borde de fila + separadores.
+    doc.rect(izq, y0, colH, alto).fill(bgFase[i] ?? ICE);
+    doc.rect(izq, y0, anchoUtil, alto).lineWidth(0.5).stroke(LINE);
+    doc
+      .moveTo(izq + colH, y0)
+      .lineTo(izq + colH, y0 + alto)
+      .stroke(LINE);
+    doc
+      .moveTo(izq + colH + colF, y0)
+      .lineTo(izq + colH + colF, y0 + alto)
+      .stroke(LINE);
     doc
       .fillColor(NAVY)
       .font('Helvetica-Bold')
       .fontSize(10)
-      .text(horizonte, izq + 8, y0 + 5, { width: anchoUtil * 0.2 });
+      .text(horizonte, izq + 8, y0 + 6, { width: colH - 12 });
     doc
       .fillColor(GREEN)
       .font('Helvetica-Bold')
       .fontSize(10)
-      .text(foco, izq + anchoUtil * 0.22, y0 + 5, { width: anchoUtil * 0.28 });
+      .text(foco, izq + colH + 8, y0 + 6, { width: colF - 12 });
     doc
       .fillColor('#262B33')
       .font('Helvetica')
       .fontSize(9)
-      .text(logro, izq + anchoUtil * 0.52, y0 + 5, { width: anchoUtil * 0.46 });
-    doc.y = y0 + 34 + 4;
+      .text(logroFinal, izq + colH + colF + 8, y0 + 5, { width: colL - 14 });
+    doc.y = y0 + alto + 3;
     doc.x = izq;
+  });
+
+  // Contexto de mercado (referencial): 2 viñetas de boilerplate.
+  doc.moveDown(0.6);
+  saltoSiHaceFalta(30 + CONTEXTO_MERCADO.length * 34);
+  doc
+    .fillColor(NAVY)
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .text('Contexto de mercado (referencial)', izq, doc.y);
+  doc.moveDown(0.4);
+  for (const nota of CONTEXTO_MERCADO) {
+    saltoSiHaceFalta(34);
+    const yFila = doc.y;
+    doc.circle(izq + 4, yFila + 6, 3).fill(MINT);
+    doc
+      .fillColor('#45505f')
+      .font('Helvetica')
+      .fontSize(9.5)
+      .text(nota, izq + 14, yFila, { width: anchoUtil - 14, align: 'justify' });
+    doc.moveDown(0.5);
   }
 
   // ---------------- 9. Conclusión ----------------
   seccion(8, 'Conclusión y próximos pasos');
   parrafo(contenido.conclusion);
+  // Pasos a seguir: lista estructurada (cuándo → acción), de la IA.
+  if (contenido.pasosASeguir?.length) {
+    doc.moveDown(0.2);
+    doc
+      .fillColor(NAVY)
+      .font('Helvetica-Bold')
+      .fontSize(12)
+      .text('Pasos a seguir', izq, doc.y);
+    doc.moveDown(0.4);
+    for (const paso of contenido.pasosASeguir) {
+      saltoSiHaceFalta(26);
+      const yFila = doc.y;
+      doc.circle(izq + 4, yFila + 6, 3).fill(GREEN);
+      doc
+        .fillColor(NAVY)
+        .font('Helvetica-Bold')
+        .fontSize(10)
+        .text(`${paso.cuando}: `, izq + 14, yFila, { continued: true });
+      doc
+        .fillColor('#262B33')
+        .font('Helvetica')
+        .text(paso.accion, { width: anchoUtil - 14 });
+      doc.moveDown(0.35);
+    }
+  }
+
+  // Caja "¿Cómo avanzamos?" (navy con contacto), como en el entregable real.
+  doc.moveDown(0.6);
+  const txtComo = `PPT HR Solutions puede acompañar a ${empresa.razonSocial} a ejecutar este plan —desde cerrar lo urgente hasta instalar capacidades que perduren—, al ritmo y con el alcance que defina la empresa.`;
+  doc.font('Helvetica').fontSize(10);
+  const altoTxtComo = doc.heightOfString(txtComo, { width: anchoUtil - 28 });
+  const altoBoxComo = 52 + altoTxtComo;
+  saltoSiHaceFalta(altoBoxComo + 6);
+  const yBoxComo = doc.y;
+  doc.rect(izq, yBoxComo, anchoUtil, altoBoxComo).fill(NAVY);
+  doc
+    .fillColor(MINT)
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .text('¿Cómo avanzamos?', izq + 14, yBoxComo + 10, {
+      width: anchoUtil - 28,
+    });
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica')
+    .fontSize(10)
+    .text(txtComo, izq + 14, yBoxComo + 30, { width: anchoUtil - 28 });
+  doc
+    .fillColor('#CFD8EA')
+    .font('Helvetica')
+    .fontSize(8.5)
+    .text(CONTACTO_PPTHR, izq + 14, yBoxComo + 30 + altoTxtComo + 6, {
+      width: anchoUtil - 28,
+    });
+  doc.y = yBoxComo + altoBoxComo;
+  doc.x = izq;
+
   doc.moveDown(0.5);
   doc
     .fillColor(GRAY)
@@ -1083,6 +1231,67 @@ export async function renderPdf(
   // ---------------- 10. Quiénes somos ----------------
   seccion(9, 'Quiénes somos');
   parrafo(QUIENES_SOMOS);
+
+  // Quién está detrás: foto del fundador (izquierda) + bio (derecha).
+  doc.moveDown(0.2);
+  const yBloque = doc.y;
+  const anchoFoto = 120;
+  const altoFoto = 180; // foto 640x960 → ratio 3:2
+  const xBio = izq + anchoFoto + 16;
+  const anchoBio = anchoUtil - anchoFoto - 16;
+  doc.image(assetPath('patricio.png'), izq, yBloque, {
+    width: anchoFoto,
+    height: altoFoto,
+  });
+  doc
+    .fillColor(NAVY)
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .text('Quién está detrás', xBio, yBloque, { width: anchoBio });
+  doc.moveDown(0.3);
+  doc
+    .fillColor('#262B33')
+    .font('Helvetica')
+    .fontSize(9.5)
+    .text(BIO_PATRICIO, xBio, doc.y, { width: anchoBio, align: 'justify' });
+  // Continuar bajo el más alto de los dos (foto o bio).
+  doc.y = Math.max(yBloque + altoFoto, doc.y) + 12;
+  doc.x = izq;
+
+  // Trayectoria: línea de tiempo + caja "Industrias de alta dotación" (imagen).
+  doc
+    .fillColor(NAVY)
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .text('Trayectoria', izq, doc.y);
+  doc.moveDown(0.4);
+  const anchoTray = anchoUtil;
+  const altoTray = Math.round((anchoTray * 660) / 1360); // ratio de trayectoria.png
+  saltoSiHaceFalta(altoTray + 10);
+  doc.image(assetPath('trayectoria.png'), izq, doc.y, { width: anchoTray });
+  doc.y += altoTray + 12;
+  doc.x = izq;
+
+  // Formación.
+  doc
+    .fillColor(NAVY)
+    .font('Helvetica-Bold')
+    .fontSize(11)
+    .text('Formación', izq, doc.y);
+  doc.moveDown(0.4);
+  for (const item of FORMACION_PATRICIO) {
+    saltoSiHaceFalta(22);
+    const yFila = doc.y;
+    doc.circle(izq + 4, yFila + 6, 3).fill(GREEN);
+    doc
+      .fillColor('#262B33')
+      .font('Helvetica')
+      .fontSize(10)
+      .text(item, izq + 14, yFila, { width: anchoUtil - 14 });
+    doc.moveDown(0.35);
+  }
+  doc.moveDown(0.3);
+  parrafo(QUIENES_SOMOS_CIERRE, { size: 10 });
 
   // Footer en cada página menos la portada (se dibuja al final sobre las
   // páginas ya bufferizadas, para no disparar auto-paginación).
