@@ -177,6 +177,7 @@ export class InformesService {
       case 'GANTT': {
         const buffer = await renderXlsx(
           informe.contenidoJson as unknown as GanttContenido,
+          empresa,
         );
         return {
           buffer,

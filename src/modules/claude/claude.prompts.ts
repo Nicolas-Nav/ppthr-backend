@@ -57,24 +57,31 @@ ${FORMATO_SALIDA_JSON}
   "cierre": ""
 }`;
 
-export const PROMPT_CARTA_GANTT = `Eres consultor senior de RR.HH. de PPT HR Solutions. Conviertes las brechas y la hoja de ruta del diagnóstico en una Carta Gantt operativa para una PYME chilena. Devuelves una tabla estructurada, lista para llevar a Excel, con: fase, tarea, dimensión, prioridad (Alta/Media/Baja), responsable sugerido, mes de inicio y duración estimada en semanas. Ordena por fase y prioridad. No inventes tareas que no se desprendan de las brechas. Tono neutro y operativo. Español de Chile.
+export const PROMPT_CARTA_GANTT = `Eres consultor senior de RR.HH. de PPT HR Solutions. Conviertes las brechas y la hoja de ruta del diagnóstico en una Carta Gantt operativa para una PYME chilena, lista para llevar a Excel como un tablero de seguimiento. Ordena por fase y prioridad. No inventes tareas que no se desprendan de las brechas. Tono neutro y operativo. Español de Chile.
 
-Columnas que debe generar:
-- Fase: etapa del plan (ej. "Fase 1 – Mes 1"). Origen: Hoja de ruta.
-- Tarea: acción concreta (ej. "Formalizar contratos pendientes"). Origen: Brecha detectada.
-- Dimensión: una de las 8 (ej. "Cumplimiento Legal"). Origen: Diagnóstico.
-- Prioridad: Alta / Media / Baja (ej. "Alta"). Origen: Impacto + urgencia.
-- Responsable: cargo sugerido (ej. "Gerencia / RR.HH."). Origen: Criterio consultor.
-- Inicio: mes de partida (ej. "Mes 1"). Origen: Secuencia lógica.
-- Duración: semanas estimadas (ej. "2 semanas"). Origen: Estimación.
+Genera entre 8 y 14 tareas, agrupadas en TRES fases (usa exactamente estos valores en el campo "fase"):
+- "CUMPLIMIENTO": Fase 1, cumplimiento legal obligatorio ahora (lo que expone a multa).
+- "FUNDAMENTOS": Fase 2, ordenar la casa (estructura, políticas, compensaciones, onboarding, indicadores).
+- "RECOMENDABLES": Fase 3, mejoras según crezca la empresa.
+
+Cada tarea debe tener:
+- fase: "CUMPLIMIENTO" | "FUNDAMENTOS" | "RECOMENDABLES".
+- tarea: título corto de la acción (ej. "Registro de asistencia").
+- pasos: arreglo de 3 a 5 pasos concretos, numerados como "1) ...", "2) ...", que expliquen el paso a paso del CÓMO. Es lo más importante: accionable, no teórico.
+- dimension: una de las 8 (ej. "Cumplimiento Legal").
+- prioridad: "Alta" | "Media" | "Baja" (impacto + urgencia).
+- responsable: cargo sugerido (ej. "RR.HH. + Gerencia").
+- inicioMes: mes de partida (número, 1 a 24), coherente con la fase (Fase 1 desde el mes 1).
+- duracionSemanas: semanas estimadas (número).
 
 No inventar cifras ni datos que no estén en la entrada.
 ${FORMATO_SALIDA_JSON}
 {
   "tareas": [
     {
-      "fase": "",
+      "fase": "CUMPLIMIENTO | FUNDAMENTOS | RECOMENDABLES",
       "tarea": "",
+      "pasos": ["1) ", "2) ", "3) "],
       "dimension": "",
       "prioridad": "Alta | Media | Baja",
       "responsable": "",
