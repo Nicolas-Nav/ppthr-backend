@@ -66,10 +66,13 @@ export interface HojaRutaContenido {
   cierre: string;
 }
 
+export type FaseGantt = 'CUMPLIMIENTO' | 'FUNDAMENTOS' | 'RECOMENDABLES';
+
 export interface GanttContenido {
   tareas: {
-    fase: string;
+    fase: FaseGantt;
     tarea: string;
+    pasos: string[];
     dimension: string;
     prioridad: string;
     responsable: string;
@@ -1567,62 +1570,250 @@ const COLOR_PRIORIDAD: Record<string, string> = {
   Baja: 'FFD6F3E6',
 };
 
-export async function renderXlsx(contenido: GanttContenido): Promise<Buffer> {
+const FASES_GANTT: { key: FaseGantt; titulo: string }[] = [
+  {
+    key: 'CUMPLIMIENTO',
+    titulo: 'FASE 1 · CUMPLIMIENTO LEGAL · obligatorio ahora',
+  },
+  {
+    key: 'FUNDAMENTOS',
+    titulo: 'FASE 2 · LA CASA ORDENADA · el estándar para su tamaño',
+  },
+  {
+    key: 'RECOMENDABLES',
+    titulo: 'FASE 3 · RECOMENDABLES · según crezca la empresa',
+  },
+];
+
+const ESTADOS_GANTT = ['Pendiente', 'En curso', 'Listo', 'Atrasado'];
+
+export async function renderXlsx(
+  contenido: GanttContenido,
+  empresa: EmpresaContexto,
+): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  const hoja = workbook.addWorksheet('Carta Gantt');
-
-  hoja.columns = [
-    { header: 'Fase', key: 'fase', width: 28 },
-    { header: 'Tarea', key: 'tarea', width: 42 },
-    { header: 'Dimensión', key: 'dimension', width: 24 },
-    { header: 'Prioridad', key: 'prioridad', width: 12 },
-    { header: 'Responsable', key: 'responsable', width: 22 },
-    { header: 'Inicio (mes)', key: 'inicioMes', width: 12 },
-    { header: 'Duración (semanas)', key: 'duracionSemanas', width: 16 },
-  ];
-
-  const headerRow = hoja.getRow(1);
-  headerRow.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF13243F' },
-    };
-    cell.alignment = { vertical: 'middle' };
+  const NCOLS = 21; // A..U ( #, Acción, Dim, Prio, Resp, Inicio, Dur, Estado, %, M1..M12 )
+  const hoja = workbook.addWorksheet('Carta Gantt', {
+    views: [{ state: 'frozen', ySplit: 8 }],
   });
-  headerRow.height = 20;
 
-  const tareasOrdenadas = [...contenido.tareas].sort(
-    (a, b) => a.inicioMes - b.inicioMes,
+  const navy = 'FF13243F';
+  const fill = (argb: string) =>
+    ({ type: 'pattern', pattern: 'solid', fgColor: { argb } }) as const;
+
+  // Anchos: primeras 9 columnas + 12 columnas estrechas de meses.
+  [5, 54, 20, 10, 20, 9, 9, 12, 10].forEach(
+    (w, i) => (hoja.getColumn(i + 1).width = w),
   );
+  for (let c = 10; c <= NCOLS; c++) hoja.getColumn(c).width = 4.5;
 
-  for (const tarea of tareasOrdenadas) {
-    const fila = hoja.addRow({
-      fase: tarea.fase,
-      tarea: tarea.tarea,
-      dimension: tarea.dimension,
-      prioridad: tarea.prioridad,
-      responsable: tarea.responsable,
-      inicioMes: tarea.inicioMes,
-      duracionSemanas: tarea.duracionSemanas,
-    });
-    fila.alignment = { wrapText: true, vertical: 'top' };
-    const colorFondo = COLOR_PRIORIDAD[tarea.prioridad];
-    if (colorFondo) {
-      fila.getCell('prioridad').fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: colorFondo },
+  // ---- Tabla (se escribe primero para conocer los rangos de filas) ----
+  const HEADER_ROW = 8;
+  const headers = [
+    '#',
+    'Acción · paso a paso',
+    'Dimensión',
+    'Prioridad',
+    'Responsable',
+    'Inicio (mes)',
+    'Dur. (sem)',
+    'Estado',
+    '% Avance',
+  ];
+  const hr = hoja.getRow(HEADER_ROW);
+  headers.forEach((h, i) => (hr.getCell(i + 1).value = h));
+  for (let m = 1; m <= 12; m++) hr.getCell(9 + m).value = `M${m}`;
+  hr.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 9 };
+    cell.fill = fill(navy);
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: 'center',
+      wrapText: true,
+    };
+  });
+  hr.height = 24;
+
+  let fila = HEADER_ROW + 1;
+  let n = 0;
+  const taskRows: number[] = [];
+  const rangoFase: Record<FaseGantt, [number, number] | null> = {
+    CUMPLIMIENTO: null,
+    FUNDAMENTOS: null,
+    RECOMENDABLES: null,
+  };
+
+  for (const fase of FASES_GANTT) {
+    const tareas = contenido.tareas
+      .filter((t) => t.fase === fase.key)
+      .sort((a, b) => a.inicioMes - b.inicioMes);
+    if (tareas.length === 0) continue;
+
+    // Encabezado de fase (fila combinada).
+    hoja.mergeCells(fila, 1, fila, NCOLS);
+    const fh = hoja.getRow(fila).getCell(1);
+    fh.value = fase.titulo;
+    fh.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    fh.fill = fill('FF1F3A5F');
+    fh.alignment = { vertical: 'middle', indent: 1 };
+    hoja.getRow(fila).height = 18;
+    fila++;
+
+    const desde = fila;
+    for (const t of tareas) {
+      n++;
+      const row = hoja.getRow(fila);
+      row.getCell(1).value = n;
+      row.getCell(2).value = {
+        richText: [
+          {
+            text: t.tarea + (t.pasos?.length ? '\n' : ''),
+            font: { bold: true, size: 10, color: { argb: navy } },
+          },
+          {
+            text: (t.pasos ?? []).join('\n'),
+            font: { size: 9, color: { argb: 'FF45505F' } },
+          },
+        ],
       };
+      row.getCell(3).value = t.dimension;
+      row.getCell(4).value = t.prioridad;
+      row.getCell(5).value = t.responsable;
+      row.getCell(6).value = t.inicioMes;
+      row.getCell(7).value = t.duracionSemanas;
+      row.getCell(8).value = 'Pendiente';
+      row.getCell(9).value = 0;
+      row.getCell(9).numFmt = '0"%"';
+      // Barra de tiempo por mes (según inicio + duración).
+      const durMeses = Math.max(1, Math.ceil(t.duracionSemanas / 4.345));
+      const finMes = Math.min(12, t.inicioMes + durMeses - 1);
+      for (let m = t.inicioMes; m <= finMes; m++) {
+        if (m >= 1 && m <= 12) {
+          row.getCell(9 + m).fill = fill(COLOR_PRIORIDAD[t.prioridad] ?? 'FFD6F3E6');
+        }
+      }
+      // Alineaciones y color de prioridad.
+      row.getCell(1).alignment = { vertical: 'top', horizontal: 'center' };
+      [2, 3, 5].forEach(
+        (c) => (row.getCell(c).alignment = { vertical: 'top', wrapText: true }),
+      );
+      [4, 6, 7, 8, 9].forEach(
+        (c) =>
+          (row.getCell(c).alignment = {
+            vertical: 'top',
+            horizontal: 'center',
+          }),
+      );
+      if (COLOR_PRIORIDAD[t.prioridad]) {
+        row.getCell(4).fill = fill(COLOR_PRIORIDAD[t.prioridad]);
+      }
+      row.height = Math.max(38, 12 * (1 + (t.pasos?.length ?? 0)));
+      taskRows.push(fila);
+      fila++;
     }
+    rangoFase[fase.key] = [desde, fila - 1];
+  }
+
+  const primera = taskRows[0] ?? HEADER_ROW + 1;
+  const ultima = taskRows[taskRows.length - 1] ?? HEADER_ROW + 1;
+
+  // Validación de Estado (lista) en cada tarea.
+  for (const r of taskRows) {
+    hoja.getCell(`H${r}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`"${ESTADOS_GANTT.join(',')}"`],
+    };
+  }
+  // Formato condicional del Estado (color por valor).
+  const reglaCF = (text: string, argb: string, priority: number) => ({
+    type: 'containsText' as const,
+    operator: 'containsText' as const,
+    text,
+    priority,
+    style: { fill: fill(argb) },
+  });
+  hoja.addConditionalFormatting({
+    ref: `H${primera}:H${ultima}`,
+    rules: [
+      reglaCF('Atrasado', 'FFF8DAD7', 1),
+      reglaCF('En curso', 'FFFBEFD6', 2),
+      reglaCF('Listo', 'FFD6F3E6', 3),
+    ],
+  });
+
+  // ---- Cuadro de mando (arriba, con fórmulas que leen la tabla) ----
+  const rEstado = `H${primera}:H${ultima}`;
+  const rAvance = `I${primera}:I${ultima}`;
+  const rNum = `A${primera}:A${ultima}`;
+  hoja.mergeCells('A1:U1');
+  const t1 = hoja.getCell('A1');
+  t1.value = `CUADRO DE MANDO · Avance del Plan — ${empresa.razonSocial}`;
+  t1.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 13 };
+  t1.fill = fill(navy);
+  t1.alignment = { vertical: 'middle', indent: 1 };
+  hoja.getRow(1).height = 26;
+  hoja.mergeCells('A2:U2');
+  const t2 = hoja.getCell('A2');
+  t2.value =
+    'Se alimenta solo desde la tabla de abajo: actualiza «Estado» y «% Avance» de cada tarea y estos indicadores se recalculan.';
+  t2.font = { italic: true, color: { argb: 'FF5B6B85' }, size: 9 };
+  t2.alignment = { indent: 1 };
+
+  // KPIs globales: etiqueta (fila 3) + valor (fila 4), en bloques combinados.
+  const kpis: [string, string, string, boolean][] = [
+    ['A:B', 'Avance global', `=IFERROR(AVERAGE(${rAvance}),0)`, true],
+    ['C:D', 'En curso', `=COUNTIF(${rEstado},"En curso")`, false],
+    ['E:F', 'Pendientes', `=COUNTIF(${rEstado},"Pendiente")`, false],
+    ['G:H', 'Atrasadas', `=COUNTIF(${rEstado},"Atrasado")`, false],
+    ['I:J', 'Total tareas', `=COUNT(${rNum})`, false],
+  ];
+  for (const [rango, label, formula, esPct] of kpis) {
+    const [a, b] = rango.split(':');
+    hoja.mergeCells(`${a}3:${b}3`);
+    const lc = hoja.getCell(`${a}3`);
+    lc.value = label;
+    lc.font = { bold: true, size: 9, color: { argb: 'FF5B6B85' } };
+    lc.alignment = { horizontal: 'center' };
+    hoja.mergeCells(`${a}4:${b}4`);
+    const vc = hoja.getCell(`${a}4`);
+    vc.value = { formula, result: 0 } as ExcelJS.CellFormulaValue;
+    vc.font = { bold: true, size: 16, color: { argb: navy } };
+    vc.alignment = { horizontal: 'center' };
+    if (esPct) vc.numFmt = '0"%"';
+  }
+
+  // Avance por fase: etiqueta (fila 6) + valor (fila 7).
+  const bloquesFase: [string, FaseGantt, string][] = [
+    ['A:C', 'CUMPLIMIENTO', 'Fase 1 · Cumplimiento legal'],
+    ['D:F', 'FUNDAMENTOS', 'Fase 2 · La casa ordenada'],
+    ['G:J', 'RECOMENDABLES', 'Fase 3 · Recomendables'],
+  ];
+  for (const [rango, key, label] of bloquesFase) {
+    const [a, b] = rango.split(':');
+    hoja.mergeCells(`${a}6:${b}6`);
+    const lc = hoja.getCell(`${a}6`);
+    lc.value = label;
+    lc.font = { size: 9, color: { argb: 'FF45505F' } };
+    lc.alignment = { horizontal: 'center' };
+    hoja.mergeCells(`${a}7:${b}7`);
+    const rg = rangoFase[key];
+    const vc = hoja.getCell(`${a}7`);
+    vc.value = rg
+      ? ({
+          formula: `=IFERROR(AVERAGE(I${rg[0]}:I${rg[1]}),0)`,
+          result: 0,
+        } as ExcelJS.CellFormulaValue)
+      : 0;
+    vc.numFmt = '0"%"';
+    vc.font = { bold: true, size: 12, color: { argb: 'FF0B7A5E' } };
+    vc.alignment = { horizontal: 'center' };
   }
 
   hoja.autoFilter = {
-    from: { row: 1, column: 1 },
-    to: { row: 1, column: 7 },
+    from: { row: HEADER_ROW, column: 1 },
+    to: { row: HEADER_ROW, column: 9 },
   };
-  hoja.views = [{ state: 'frozen', ySplit: 1 }];
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);
