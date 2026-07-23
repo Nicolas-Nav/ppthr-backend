@@ -14,6 +14,13 @@ export class AuthService {
     const usuario = await this.usuariosService.findByCorreo(dto.correo);
     if (!usuario) throw new UnauthorizedException('Credenciales inválidas');
 
+    // Cuenta creada por invitación pero aún sin contraseña definida.
+    if (!usuario.passwordHash) {
+      throw new UnauthorizedException(
+        'Tu cuenta aún no está activada. Revisa el correo de invitación para crear tu contraseña.',
+      );
+    }
+
     const passwordValido = await this.usuariosService.validarPassword(
       dto.password,
       usuario.passwordHash,

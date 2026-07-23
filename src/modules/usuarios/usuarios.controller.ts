@@ -1,6 +1,9 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { UsuariosService } from './usuarios.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
+import { InvitarUsuarioDto } from './dto/invitar-usuario.dto';
+import { ActivarUsuarioDto } from './dto/activar-usuario.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -16,5 +19,31 @@ export class UsuariosController {
   @Auditoria('CREAR', 'usuarios')
   create(@Body() dto: CrearUsuarioDto) {
     return this.usuariosService.create(dto);
+  }
+
+  // Envía la invitación de cuenta a la empresa (crea el usuario sin contraseña).
+  @Post('invitar')
+  @Auditoria('CREAR', 'usuarios')
+  invitar(@Body() dto: InvitarUsuarioDto) {
+    return this.usuariosService.invitar(dto.clienteSuiteId);
+  }
+}
+
+// Activación pública (sin login): el cliente abre el link del correo y define
+// su contraseña. Va en un controller aparte para no heredar los guards de admin.
+@Controller('usuarios')
+export class ActivacionController {
+  constructor(private readonly usuariosService: UsuariosService) {}
+
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @Get('activacion/:token')
+  datos(@Param('token') token: string) {
+    return this.usuariosService.datosActivacion(token);
+  }
+
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @Post('activar')
+  activar(@Body() dto: ActivarUsuarioDto) {
+    return this.usuariosService.activar(dto.token, dto.password);
   }
 }

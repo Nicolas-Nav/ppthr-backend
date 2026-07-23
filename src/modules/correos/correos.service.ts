@@ -138,6 +138,31 @@ export class CorreosService {
     });
   }
 
+  // Invitación de cuenta: link para que el cliente defina su contraseña.
+  async invitacionCuenta(
+    correo: string,
+    nombre: string,
+    empresaNombre: string,
+    url: string,
+  ): Promise<void> {
+    const titulo = 'Activa tu cuenta en PPT HR Solutions';
+    await this.enviar({
+      to: correo,
+      subject: 'Activa tu cuenta — PPT HR Solutions',
+      text: `Hola ${nombre}, activa la cuenta de ${empresaNombre} definiendo tu contraseña: ${url}`,
+      html: this.plantilla({
+        titulo,
+        preheader: `Define tu contraseña para acceder a la Suite de ${empresaNombre}.`,
+        parrafos: [
+          `Hola <strong>${nombre}</strong>,`,
+          `Creamos la cuenta de <strong>${empresaNombre}</strong> en la Suite de PPT HR Solutions. Para acceder, define tu propia contraseña con el botón de abajo.`,
+          'Por tu seguridad, solo tú conocerás la contraseña. El enlace vence en 7 días.',
+        ],
+        cta: { texto: 'Definir mi contraseña', url },
+      }),
+    });
+  }
+
   // Aviso al admin cuando un cliente solicita un plan/acompañamiento desde sus
   // resultados (botón "Solicitar plan"). Best-effort: no rompe la solicitud.
   async avisoSolicitudPlan(
