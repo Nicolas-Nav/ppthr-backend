@@ -41,9 +41,12 @@ function parseMultaUtm(multaUtm?: string): {
   max: number | null;
 } {
   if (!multaUtm) return { min: null, max: null };
-  const match = multaUtm.match(/(\d+)\s*-\s*(\d+)/);
-  if (!match) return { min: null, max: null };
-  return { min: Number(match[1]), max: Number(match[2]) };
+  const rango = multaUtm.match(/(\d+)\s*-\s*(\d+)/);
+  if (rango) return { min: Number(rango[1]), max: Number(rango[2]) };
+  // Valor único (ej. "150"): min = max. Las "variable"/otros quedan null.
+  const unico = multaUtm.match(/^\s*(\d+)\s*$/);
+  if (unico) return { min: Number(unico[1]), max: Number(unico[1]) };
+  return { min: null, max: null };
 }
 
 function tipoFactualDe(factual: ItemRaw['factual']): TipoFactual | null {
