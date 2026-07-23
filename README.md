@@ -105,6 +105,15 @@ Dos formas de guardarlo:
 
 `POST /usuarios` crea usuarios (`ADMIN` o `EMPRESA`). Un `ADMIN` no puede tener `clienteSuiteId`; un `EMPRESA` lo requiere (queda ligado a su `ClienteSuite`) — ambos casos fallan con 400 si no se cumple. Rechaza correo duplicado. La contraseña se guarda hasheada (`bcrypt`) y la respuesta nunca incluye `passwordHash`. Login vía `POST /auth/login`.
 
+### Cuenta por invitación (A2, opción B — Ley 21.719)
+
+El admin no crea contraseñas: invita, y el propio cliente define su clave. `Usuario.passwordHash` es opcional (nulo hasta activar) + `tokenActivacion`/`tokenActivacionExpira`.
+
+- `POST /usuarios/invitar` (ADMIN) — recibe `{ clienteSuiteId }`. Crea el `Usuario` EMPRESA **sin contraseña**, con un token de un solo uso (7 días), tomando correo/nombre del `ClienteSuite`, y envía el correo con el link `/activar/:token`. Si la cuenta ya está activa, 400; si hay una invitación pendiente, renueva el token.
+- `GET /usuarios/activacion/:token` (público) — devuelve `{ nombre, correo }` para la pantalla de activación (404 si el token es inválido/expiró).
+- `POST /usuarios/activar` (público) — `{ token, password }` (mín. 8): fija la contraseña e inutiliza el token.
+- `POST /auth/login` rechaza con 401 una cuenta invitada pero **aún no activada** (sin `passwordHash`).
+
 ## Preguntas: escalas, factuales y gates
 
 El banco real tiene **194 preguntas** (extraídas de la última asignación de `DATA` en `diagnostico.html` — esa variable se define dos veces en el HTML y gana la última; una migración anterior había seedeado la primera, que está muerta/reemplazada).
@@ -131,10 +140,11 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 `@nestjs/throttler` con `ThrottlerGuard` global (`APP_GUARD`), cuenta por IP (`req.ip`, respeta el `trust proxy` de `main.ts`):
 
-- **Global:** 100 req/min — holgado a propósito para la encuesta, que hace muchos `POST` de respuestas.
+- **Global:** 100 req/min.
 - **`POST /auth/login`:** 10/min — fuerza bruta de contraseñas.
 - **`POST /marco-estrategico/revisar-ia`:** 5/min — cada llamada consume API de IA (costo).
-- **`POST /empresas`:** 5/min — spam de empresas basura (endpoint público de captación).
+- **`POST /empresas`** y **`POST /solicitudes/publica`:** 5/min — spam (endpoints públicos).
+- **Encuesta exenta (`@SkipThrottle`):** `GET /encuestas/:token`, `POST /encuestas/:token/respuestas` y `GET .../progreso`. Responder el diagnóstico son ~194 `POST` (uno por pregunta) en pocos minutos; con el límite global se cortaba a mitad con 429 y `finalizar` fallaba. Va protegido por el token del diagnóstico. `iniciar`/`finalizar` sí quedan bajo el límite global.
 
 Al superar el límite responde **429 Too Many Requests**. Los límites por endpoint van con `@Throttle({ default: { ttl, limit } })`.
 
@@ -142,21 +152,21 @@ Al superar el límite responde **429 Too Many Requests**. Los límites por endpo
 
 ## Solicitudes
 
-`Solicitud` (Plan de Acción / Acompañamiento) hoy se dispara por WhatsApp (ver botones del Motor), no por un formulario — el admin la registra a mano y le hace seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`). Todas las rutas son solo ADMIN:
+`Solicitud` (Plan de Acción / Acompañamiento) tiene seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`).
 
-- `POST /solicitudes` — crea la solicitud (`empresaId`, `tipoServicio`, `montoUf`), arranca en `SOLICITADO`.
-- `PATCH /solicitudes/:id/estado` — avanza el estado.
-- `GET /solicitudes/:id` — trae la solicitud con sus `informes` asociados.
-- `GET /solicitudes/empresa/:empresaId` — lista las solicitudes de una empresa, más recientes primero.
+- **`POST /solicitudes/publica` — PÚBLICO (A1).** El cliente lo dispara desde Resultados o "Mis Informes": manda `{ token, tipoServicio }`; el **token del diagnóstico** hace de credencial (resuelve la empresa) y el **monto lo fija el sistema** por servicio (`PLAN_ACCION` = 1 UF, `ACOMPANAMIENTO` = 4 UF), nunca el cliente. Deja la solicitud en `SOLICITADO` y **avisa al admin por correo** (best-effort). Rate-limit 5/min. Va en un controller aparte para no heredar los guards de admin.
+- `POST /solicitudes` (ADMIN) — alta manual (`empresaId`, `tipoServicio`, `montoUf`).
+- `PATCH /solicitudes/:id/estado` (ADMIN) — avanza el estado.
+- `GET /solicitudes/:id` y `GET /solicitudes/empresa/:empresaId` (ADMIN).
 
 `InformeGenerado.solicitudId` existe en el schema para eventualmente ligar una Hoja de Ruta/Carta Gantt activada a la solicitud que la pagó, pero esa conexión todavía no está implementada.
 
 ## Informes: render real
 
-`POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`:
-- **EJECUTIVO** → PDF (`pdfkit`), réplica fiel del entregable real: portada, índice ("Contenido") y 9 secciones (intro + tabla de datos + mercado, método 6R, diagnóstico en una página con semáforo y cifras $, fortalezas con tarjetas, plan de acción por prioridad, estructura RR.HH. con organigrama, hoja de ruta, conclusión, quiénes somos). Footer en cada página.
-- **HOJA_RUTA** → PPTX (`pptxgenjs`), 6 slides (portada, punto de partida, 3 etapas, cierre), del JSON de `PROMPT_HOJA_RUTA`.
-- **GANTT** → XLSX (`exceljs`), una fila por tarea con color por prioridad, del JSON de `PROMPT_CARTA_GANTT`.
+`POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`. **La IA se llama solo al _generar_ (`POST /informes/diagnostico/:id/:tipo`), que guarda el JSON en `contenidoJson`; descargar re-renderiza ese JSON y no gasta API.** Los 3 son réplica fiel de los entregables reales de Patricio (v2):
+- **EJECUTIVO** → PDF (`pdfkit`): portada, índice y 9 secciones (intro + tabla con nº de criterios + mercado, método 6R, diagnóstico en una página con semáforo y cifras $, fortalezas con 3 tarjetas, plan de acción por prioridad, estructura RR.HH. con organigrama, hoja de ruta con color por fase + contexto de mercado, conclusión con "Pasos a seguir" y caja "¿Cómo avanzamos?", quiénes somos con **foto + trayectoria + formación del fundador**). Las imágenes viven en `src/modules/informes/assets/` (copiadas a `dist` por `nest-cli.json`).
+- **HOJA_RUTA** → PPTX (`pptxgenjs`), **8 slides en formato SMART**: portada, método 6R ("dónde estamos" con ESTÁS AQUÍ), **mapa de calor** (8 dimensiones por bucket de %, determinista), explicación SMART con ejemplo real, vista macro por etapas, tabla SMART prioritaria agrupada (Cumplimiento/Fundamentos/Medición), recomendable/condicional, y cierre.
+- **GANTT** → XLSX (`exceljs`), **2 hojas** como el entregable: "Cuadro de Mando" (KPIs con fórmulas cruzadas: avance global, listas, en curso, pendientes, atrasadas, total, avance por fase) y "Carta Gantt" (# · Acción·paso a paso · Responsable · Inicio · Días · Fin · Estado con validación+formato condicional · % Avance · cronograma S1–S13 + buckets Mes 4-6/7-12/Año 2). El cliente actualiza Estado/%Avance y el tablero recalcula.
 
 `GET /informes/diagnostico/:diagnosticoId` lista la metadata de los informes de un diagnóstico (tipo, estado, fecha — sin el `contenidoJson` pesado ni el binario). Un usuario EMPRESA solo ve los de su propio ClienteSuite.
 
@@ -166,8 +176,10 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 
 ## Pendiente conocido
 
-- Panel de reportes internos agregados del administrador (`Reportes_Internos_Indicadores_Administrador.docx`) — data anonimizada de toda la cartera (madurez agregada, brechas frecuentes, benchmarking, conversión). Es el módulo grande que queda de P3.
-- SMTP configurado con **Gmail** (App Password) y probado — los 3 correos salen con plantilla HTML de marca (`multipart` html + text). Falta para producción: remitente propio `@ppthr.cl` (Google Workspace) y `JWT_SECRET` real (hoy `changeme`). `CorreosService` igual degrada sin romper si no hay config.
-- `CLAUDE_API_KEY` con saldo — el flujo de informes con IA funciona, pero la cuenta Anthropic está en $0 (externo, no bloquea código).
-- **Migrar el borrador libre del Marco** (`marco_libre`, por token) al `MarcoEstrategico` del cliente cuando el lead se convierta en `ClienteSuite`. Nota: el cliente logueado ya trabaja sobre su `MarcoEstrategico` real (la Suite consume `/marco-estrategico/:clienteSuiteId`); lo que falta es traspasar un borrador hecho **antes** de tener cuenta.
-- Endpoint **público** para crear `Solicitud` desde los botones "Solicitar plan" de resultados (hoy `/solicitudes` es solo ADMIN).
+- **Correo a producción:** apuntar `ADMIN_EMAIL` a `contacto@ppthr.cl` (decidido por Patricio) y activar Google Workspace del dominio para el remitente propio. `JWT_SECRET` real (hoy `changeme`). `CorreosService` degrada sin romper si falta config.
+- **`CLAUDE_API_KEY` con saldo** — la cuenta Anthropic está en $0 (Patricio la carga cerca de operar). No bloquea código: las demos de los 3 informes se hicieron con el JSON escrito a mano.
+- **Infra a Chile (antes de prod):** migrar la BD de **Aiven** a **GCP Santiago** (Cloud SQL) — es lo que vuelve verdadera la Política de Privacidad. Configurar respaldos cifrados.
+- **Retención (Ley 21.719):** plazos confirmados (empresas/diagnósticos 24m, auditoría 5a); falta decidir borrado **automático vs manual** e implementarlo.
+- Reportes **C/D/E/G** + MRR/retención (familias que faltan del panel admin).
+- **Migrar el borrador libre del Marco** (`marco_libre`, por token) al `MarcoEstrategico` del cliente al convertir el lead. El cliente logueado ya trabaja sobre su `MarcoEstrategico` real; falta traspasar un borrador hecho **antes** de tener cuenta.
+- **DS 44** (opcional): tabla condicional "Punto de atención · SST" en el Ejecutivo, solo cuando hay brechas de seguridad y salud.
