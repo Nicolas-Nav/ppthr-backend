@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UTM_CLP, costoRotacionClp } from '../informes/informes.datos';
 
 export interface Conteo {
   label: string;
@@ -18,11 +19,11 @@ const SERVICIO_LABEL: Record<string, string> = {
 
 // Panel interno de PPT HR (SEG-04 / Ley 21.719): SOLO datos agregados y
 // anonimizados — nunca se devuelve una empresa identificable. Cubre las
-// familias A (Cartera), B (Madurez) y F (Conversión) del doc
-// "Reportes_Internos_Indicadores_Administrador". Brechas (C), benchmarking (D),
-// cumplimiento agregado (E) y uso del producto (G) quedan para cuando haya
-// volumen / instrumentación de eventos. MRR y retención quedan pendientes hasta
-// modelar facturación recurrente.
+// familias del doc "Reportes_Internos_Indicadores_Administrador": A (Cartera),
+// B (Madurez), C (Brechas frecuentes), D (Benchmarking: percentiles por
+// dimensión), E (Cumplimiento legal), F (Conversión + MRR/ARR) y parte de G
+// (tiempo promedio del diagnóstico). El uso por módulo y los puntos de abandono
+// por pregunta requieren instrumentación de eventos que aún no existe.
 @Injectable()
 export class ReportesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -34,7 +35,10 @@ export class ReportesService {
   ): Conteo[] {
     return filas
       .map((f) => {
-        const clave = String((f as Record<string, unknown>)[campo] ?? '—');
+        // Los campos de groupBy (tamano, sector, rubro, region, tipoServicio)
+        // son strings.
+        const clave =
+          (f as unknown as Record<string, string | null>)[campo] ?? '—';
         return { label: etiquetas?.[clave] ?? clave, n: f._count._all };
       })
       .sort((a, b) => b.n - a.n);
@@ -193,6 +197,146 @@ export class ReportesService {
       .map(([mes, promedio]) => ({ mes, promedio }))
       .sort((a, b) => a.mes.localeCompare(b.mes));
 
+    // ── Familias C (brechas), D (benchmarking), E (cumplimiento), MRR y G ──
+    const [brechas, dimValores, mrrAgg, tiempos, empresasNTrab] =
+      await Promise.all([
+        this.prisma.respuestaDiagnostico.findMany({
+          where: { esBrecha: true, diagnostico: { estado: 'COMPLETADO' } },
+          select: {
+            valorCumplimiento: true,
+            pregunta: {
+              select: {
+                texto: true,
+                dimension: true,
+                subarea: true,
+                multaUtmMax: true,
+              },
+            },
+            diagnostico: {
+              select: {
+                empresaId: true,
+                empresa: { select: { sector: true, tamano: true } },
+              },
+            },
+          },
+        }),
+        this.prisma.dimensionResultado.findMany({
+          where: { diagnostico: { estado: 'COMPLETADO' } },
+          select: { dimension: true, porcentaje: true },
+        }),
+        this.prisma.solicitud.aggregate({
+          where: {
+            tipoServicio: 'ACOMPANAMIENTO',
+            estado: { in: ['CONFIRMADO', 'PAGADO'] },
+          },
+          _sum: { montoUf: true },
+        }),
+        this.prisma.diagnostico.findMany({
+          where: { estado: 'COMPLETADO' },
+          select: { createdAt: true, fecha: true },
+        }),
+        this.prisma.empresa.findMany({
+          where: { diagnosticos: { some: { estado: 'COMPLETADO' } } },
+          select: { nTrabajadores: true },
+        }),
+      ]);
+
+    // C. Brechas más frecuentes (transversales, por dimensión, sector, tamaño).
+    const contar = (
+      clave: (b: (typeof brechas)[number]) => string,
+    ): Conteo[] => {
+      const m = new Map<string, number>();
+      for (const b of brechas) {
+        const k = clave(b);
+        m.set(k, (m.get(k) ?? 0) + 1);
+      }
+      return [...m]
+        .map(([label, n]) => ({ label, n }))
+        .sort((a, b) => b.n - a.n);
+    };
+    const topBrechas = contar((b) => b.pregunta.texto).slice(0, 10);
+    const brechasPorDimension = contar((b) => b.pregunta.dimension);
+    const brechasPorSector = contar((b) => b.diagnostico.empresa.sector);
+    const brechasPorTamano = contar((b) => b.diagnostico.empresa.tamano);
+
+    // Costo del desorden legal (E): suma de las multas máx. de las brechas
+    // legales "no cumple" con tope, × UTM.
+    const multaUtmTotal = brechas.reduce(
+      (s, b) =>
+        b.valorCumplimiento === 'NO_CUMPLE' && b.pregunta.multaUtmMax
+          ? s + b.pregunta.multaUtmMax
+          : s,
+      0,
+    );
+    const costoLegalClp = multaUtmTotal * UTM_CLP;
+    // Costo del desorden agregado (C): legal + rotación estimada de la cartera.
+    const rotacionClp = empresasNTrab.reduce(
+      (s, e) => s + costoRotacionClp(e.nTrabajadores),
+      0,
+    );
+    const costoDesordenClp = costoLegalClp + rotacionClp;
+
+    // E. Cumplimiento legal.
+    const empresasConBrechaLegal = new Set(
+      brechas
+        .filter((b) => b.valorCumplimiento === 'NO_CUMPLE')
+        .map((b) => b.diagnostico.empresaId),
+    );
+    const pctConBrechasLegales =
+      empresasConCompletado > 0
+        ? Math.round(
+            (empresasConBrechaLegal.size / empresasConCompletado) * 100,
+          )
+        : null;
+    const temasLegales: Conteo[] = (() => {
+      const m = new Map<string, number>();
+      for (const b of brechas) {
+        if (b.valorCumplimiento === 'NO_CUMPLE' && b.pregunta.subarea) {
+          m.set(b.pregunta.subarea, (m.get(b.pregunta.subarea) ?? 0) + 1);
+        }
+      }
+      return [...m]
+        .map(([label, n]) => ({ label, n }))
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 8);
+    })();
+
+    // D. Benchmarking: percentiles (p25/p50/p75) por dimensión.
+    const valoresPorDim = new Map<string, number[]>();
+    for (const d of dimValores) {
+      const arr = valoresPorDim.get(d.dimension) ?? [];
+      arr.push(Number(d.porcentaje));
+      valoresPorDim.set(d.dimension, arr);
+    }
+    const percentil = (arr: number[], p: number): number => {
+      if (arr.length === 0) return 0;
+      const s = [...arr].sort((a, b) => a - b);
+      const i = Math.min(s.length - 1, Math.floor((p / 100) * s.length));
+      return Math.round(s[i]);
+    };
+    const percentilesPorDimension = [...valoresPorDim]
+      .map(([dimension, arr]) => ({
+        dimension,
+        p25: percentil(arr, 25),
+        p50: percentil(arr, 50),
+        p75: percentil(arr, 75),
+      }))
+      .sort((a, b) => a.dimension.localeCompare(b.dimension));
+
+    // MRR (Acompañamiento activo) y su proyección anual.
+    const mrrUf = mrrAgg._sum.montoUf != null ? Number(mrrAgg._sum.montoUf) : 0;
+
+    // G. Tiempo promedio en completar el diagnóstico (minutos).
+    const tiempoPromedioMin =
+      tiempos.length > 0
+        ? Math.round(
+            tiempos.reduce(
+              (s, t) => s + (t.fecha.getTime() - t.createdAt.getTime()) / 60000,
+              0,
+            ) / tiempos.length,
+          )
+        : null;
+
     return {
       cartera: {
         totalEmpresas,
@@ -234,6 +378,29 @@ export class ReportesService {
         solicitudes: totalSolicitudes,
         ingresosUf:
           ingresos._sum.montoUf != null ? Number(ingresos._sum.montoUf) : 0,
+        // MRR = Acompañamiento activo (recurrente); ARR = proyección a 12 meses.
+        mrrUf,
+        arrUf: mrrUf * 12,
+      },
+      brechas: {
+        top: topBrechas,
+        porDimension: brechasPorDimension,
+        porSector: brechasPorSector,
+        porTamano: brechasPorTamano,
+        costoDesordenClp,
+      },
+      benchmarking: {
+        madurezPorSector,
+        madurezPorTamano,
+        percentilesPorDimension,
+      },
+      cumplimiento: {
+        pctConBrechasLegales,
+        temasLegales,
+        costoLegalClp,
+      },
+      uso: {
+        tiempoPromedioMin,
       },
     };
   }
