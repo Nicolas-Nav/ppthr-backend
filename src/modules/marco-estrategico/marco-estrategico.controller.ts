@@ -8,7 +8,6 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
 import { MarcoEstrategicoService } from './marco-estrategico.service';
 import { ActualizarMarcoEstrategicoDto } from './dto/actualizar-marco-estrategico.dto';
@@ -17,32 +16,16 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { Auditoria } from '../../common/decorators/auditoria.decorator';
 
+// El Marco Estratégico es solo para un Cliente Suite con sesión iniciada:
+// todos los endpoints exigen login. (Se retiró el modo libre por token.)
 @Controller('marco-estrategico')
+@UseGuards(JwtAuthGuard)
 export class MarcoEstrategicoController {
   constructor(
     private readonly marcoEstrategicoService: MarcoEstrategicoService,
   ) {}
 
-  // ── Página libre (sin login), por token de navegador ──────────────────────
-  @Get('libre/:token')
-  @Auditoria('LEER', 'marco_libre')
-  obtenerLibre(@Param('token') token: string) {
-    return this.marcoEstrategicoService.obtenerLibre(token);
-  }
-
-  @Put('libre/:token')
-  @Auditoria('ACTUALIZAR', 'marco_libre')
-  guardarLibre(
-    @Param('token') token: string,
-    @Body() dto: Record<string, unknown>,
-  ) {
-    return this.marcoEstrategicoService.guardarLibre(
-      token,
-      dto as Prisma.InputJsonValue,
-    );
-  }
-
-  // Revisión de coherencia con IA — pública (recibe el borrador, no lee la BD).
+  // Revisión de coherencia con IA (recibe el borrador; no lee la BD).
   // Límite estricto: cada llamada consume API de IA (costo). 5 por minuto por IP.
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @Post('revisar-ia')
@@ -50,9 +33,8 @@ export class MarcoEstrategicoController {
     return this.marcoEstrategicoService.revisarConIA(dto);
   }
 
-  // ── Por ClienteSuite (con login) ──────────────────────────────────────────
+  // ── Por ClienteSuite ──────────────────────────────────────────────────────
   @Get(':clienteSuiteId')
-  @UseGuards(JwtAuthGuard)
   @Auditoria('LEER', 'marco_estrategico')
   obtener(
     @Param('clienteSuiteId', ParseIntPipe) clienteSuiteId: number,
@@ -65,7 +47,6 @@ export class MarcoEstrategicoController {
   }
 
   @Put(':clienteSuiteId')
-  @UseGuards(JwtAuthGuard)
   @Auditoria('ACTUALIZAR', 'marco_estrategico')
   actualizar(
     @Param('clienteSuiteId', ParseIntPipe) clienteSuiteId: number,
