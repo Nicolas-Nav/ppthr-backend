@@ -150,6 +150,13 @@ Al superar el límite responde **429 Too Many Requests**. Los límites por endpo
 
 **Inyección SQL:** cubierta por Prisma, que parametriza todas las queries; no hay `$queryRaw`/`$executeRaw` en el código.
 
+## Rendimiento (cache)
+
+Para no ir a Aiven por datos estáticos/caros en cada request:
+
+- **Preguntas** (las 194, estáticas): `PreguntasService` las cachea en memoria (`findAll`/`findByDimension`/`findById`). El flujo de encuesta (`guardarRespuesta` ~194 veces por diagnóstico, `progreso`, `finalizar`) las lee del cache en vez de la BD. Solo cambian al re-seedear, que reinicia el proceso y limpia el cache. Además `GET /preguntas` responde con `Cache-Control: public, max-age=3600` (cache del navegador).
+- **Reportes** (`GET /reportes/resumen`): son ~17 queries de agregación; el resultado se cachea en memoria **60 s** (el panel no necesita datos al segundo).
+
 ## Solicitudes
 
 `Solicitud` (Plan de Acción / Acompañamiento) tiene seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`).
@@ -170,7 +177,7 @@ Al superar el límite responde **429 Too Many Requests**. Los límites por endpo
 
 `GET /informes/diagnostico/:diagnosticoId` lista la metadata de los informes de un diagnóstico (tipo, estado, fecha — sin el `contenidoJson` pesado ni el binario). Un usuario EMPRESA solo ve los de su propio ClienteSuite.
 
-La lógica de armado vive en `informes.renderers.ts` (separado del service). El Informe Ejecutivo combina tres fuentes: **datos deterministas** (`informes.datos.ts`: semáforo con % desde `DimensionResultado`, nivel HRBP, cifras de multas/rotación con las fórmulas del Motor, dotación RR.HH. recomendada — nunca de la IA), **texto fijo** (método 6R, organigrama, quiénes somos) y **narrativa de la IA** (`PROMPT_INFORME_EJECUTIVO`: `laEmpresa`, `mercado`, `queSignifica`, `planAccion`, `fortalezas`, `conclusion`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
+La lógica de armado vive en `renderers/` (`informes.renderers.ts` es solo un barrel que reexporta): `shared.ts` (colores de marca, `EmpresaContexto`, `assetPath`, contacto), `ejecutivo.ts` (PDF), `hoja-ruta.ts` (PPTX) y `gantt.ts` (XLSX), uno por entregable. El Informe Ejecutivo combina tres fuentes: **datos deterministas** (`informes.datos.ts`: semáforo con % desde `DimensionResultado`, nivel HRBP, cifras de multas/rotación con las fórmulas del Motor, dotación RR.HH. recomendada — nunca de la IA), **texto fijo** (método 6R, organigrama, quiénes somos) y **narrativa de la IA** (`PROMPT_INFORME_EJECUTIVO`: `laEmpresa`, `mercado`, `queSignifica`, `planAccion`, `fortalezas`, `conclusion`). Estructura basada en los 3 entregables reales de referencia (`Informes entregables diagnostico/*.docx|pptx|xlsx`, no versionados en el repo).
 
 Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transform de `ts-jest` no soporta sin `--experimental-vm-modules` — `test/informes.e2e-spec.ts` mockea `pptxgenjs` para probar el flujo HTTP (status/estado/content-type); la generación real se verificó aparte con `ts-node` fuera de Jest.
 
