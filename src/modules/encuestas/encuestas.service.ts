@@ -8,6 +8,7 @@ import type { Pregunta, RespuestaDiagnostico } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InformesService } from '../informes/informes.service';
 import { CorreosService } from '../correos/correos.service';
+import { PreguntasService } from '../preguntas/preguntas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class EncuestasService {
     private readonly prisma: PrismaService,
     private readonly informesService: InformesService,
     private readonly correosService: CorreosService,
+    private readonly preguntasService: PreguntasService,
   ) {}
 
   async iniciar(empresaId: number) {
@@ -90,9 +92,7 @@ export class EncuestasService {
 
   async guardarRespuesta(token: string, dto: GuardarRespuestaDto) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
-    const pregunta = await this.prisma.pregunta.findUniqueOrThrow({
-      where: { id: dto.preguntaId },
-    });
+    const pregunta = await this.preguntasService.findById(dto.preguntaId);
 
     if (pregunta.preguntaCondicionId) {
       const respuestaControl =
@@ -198,9 +198,7 @@ export class EncuestasService {
     const diagnostico = await this.getDiagnosticoPorToken(token);
 
     const [preguntas, respuestas] = await Promise.all([
-      this.prisma.pregunta.findMany({
-        orderBy: { id: 'asc' },
-      }),
+      this.preguntasService.findAll(),
       this.prisma.respuestaDiagnostico.findMany({
         where: { diagnosticoId: diagnostico.id },
       }),
@@ -281,7 +279,7 @@ export class EncuestasService {
     // El candado del 100% también vive en el front, pero esto cierra el hueco
     // de un llamado directo a la API. Las FACTUAL no puntúan pero sí se exigen.
     const [preguntas, respuestas] = await Promise.all([
-      this.prisma.pregunta.findMany(),
+      this.preguntasService.findAll(),
       this.prisma.respuestaDiagnostico.findMany({
         where: { diagnosticoId: diagnostico.id },
       }),

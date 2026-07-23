@@ -61,7 +61,24 @@ export class ReportesService {
     return out;
   }
 
+  // Cache del resumen: la agregación son ~17 queries a Aiven y el panel no
+  // necesita datos al segundo. Se sirve de memoria por 60s.
+  private cacheResumen: {
+    data: Awaited<ReturnType<ReportesService['calcularResumen']>>;
+    expira: number;
+  } | null = null;
+  private readonly TTL_RESUMEN_MS = 60_000;
+
   async resumen() {
+    if (this.cacheResumen && Date.now() < this.cacheResumen.expira) {
+      return this.cacheResumen.data;
+    }
+    const data = await this.calcularResumen();
+    this.cacheResumen = { data, expira: Date.now() + this.TTL_RESUMEN_MS };
+    return data;
+  }
+
+  async calcularResumen() {
     const [
       totalEmpresas,
       totalClientesSuite,
