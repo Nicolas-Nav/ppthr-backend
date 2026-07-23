@@ -1023,6 +1023,113 @@ export async function renderPdf(
       { width: anchoUtil },
     );
 
+  // Punto de atención · SST (DS 44) — condicional: solo si el diagnóstico
+  // detectó brechas de Seguridad y Salud en el Trabajo.
+  if (datos.tieneBrechasSST) {
+    doc.moveDown(0.9);
+    subtitulo('Punto de atención · Seguridad y Salud en el Trabajo (DS 44)');
+    parrafo(
+      'El diagnóstico detectó brechas en Seguridad y Salud en el Trabajo, justo cuando rige el Decreto Supremo N°44 (vigente desde el 1 de febrero de 2025), que reemplaza los antiguos DS 40 y 54 y exige un sistema de gestión de SST documentado, una Matriz de Riesgos (MIPER), participación de los trabajadores y trazabilidad. Como parte del cuidado y la seguridad social de su gente, sugerimos:',
+      { size: 10 },
+    );
+    const ds44: [string, string, string][] = [
+      [
+        'Evaluación de riesgos en terreno y plan de mitigación',
+        'Encargado de Prevención',
+        'ACHS (visita de experto, sin costo)',
+      ],
+      [
+        'Construir / actualizar la Matriz de Riesgos (MIPER · DS 44)',
+        'Encargado de Prevención',
+        'ACHS (instrumentos y asesoría)',
+      ],
+      [
+        'Señalética de seguridad y folletería en la oficina',
+        'Encargado de Prevención',
+        'ACHS / proveedor certificado',
+      ],
+      [
+        'Extintores: dotación y certificación vigente',
+        'Encargado de Prevención',
+        'Empresa certificadora',
+      ],
+      [
+        'Capacitaciones y Comité Paritario al día',
+        'Encargado de Prevención',
+        'ACHS / mutualidad',
+      ],
+    ];
+    const dc1 = anchoUtil * 0.5;
+    const dc2 = anchoUtil * 0.24;
+    const dc3 = anchoUtil - dc1 - dc2;
+    saltoSiHaceFalta(22);
+    const yHead = doc.y;
+    doc.rect(izq, yHead, anchoUtil, 18).fill(NAVY);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9);
+    doc.text('Qué hacer', izq + 6, yHead + 5, { width: dc1 - 8 });
+    doc.text('Quién lo ejecuta', izq + dc1, yHead + 5, {
+      width: dc2 - 4,
+      align: 'center',
+    });
+    doc.text('A quién pedírselo', izq + dc1 + dc2, yHead + 5, {
+      width: dc3 - 6,
+      align: 'center',
+    });
+    doc.y = yHead + 18;
+    doc.x = izq;
+    for (const [que, quien, aQuien] of ds44) {
+      doc.font('Helvetica').fontSize(9);
+      const alto =
+        Math.max(
+          doc.heightOfString(que, { width: dc1 - 12 }),
+          doc.heightOfString(aQuien, { width: dc3 - 10 }),
+        ) + 8;
+      saltoSiHaceFalta(alto);
+      const y0 = doc.y;
+      doc.rect(izq, y0, anchoUtil, alto).lineWidth(0.5).stroke(LINE);
+      doc
+        .moveTo(izq + dc1, y0)
+        .lineTo(izq + dc1, y0 + alto)
+        .stroke(LINE);
+      doc
+        .moveTo(izq + dc1 + dc2, y0)
+        .lineTo(izq + dc1 + dc2, y0 + alto)
+        .stroke(LINE);
+      doc
+        .fillColor('#262B33')
+        .font('Helvetica')
+        .fontSize(9)
+        .text(que, izq + 6, y0 + 4, { width: dc1 - 12 });
+      doc
+        .fillColor(NAVY)
+        .fontSize(8.5)
+        .text(quien, izq + dc1 + 4, y0 + 4, {
+          width: dc2 - 8,
+          align: 'center',
+        });
+      doc
+        .fillColor(GREEN)
+        .fontSize(8.5)
+        .text(aQuien, izq + dc1 + dc2 + 4, y0 + 4, {
+          width: dc3 - 8,
+          align: 'center',
+        });
+      doc.y = y0 + alto;
+      doc.x = izq;
+    }
+    doc.moveDown(0.4);
+    doc
+      .fillColor(GRAY)
+      .font('Helvetica-Oblique')
+      .fontSize(8.5)
+      .text(
+        'PPT HR Solutions no ejecuta estas acciones; las señalamos para que se gestionen con su encargado de prevención y la mutualidad (ACHS/IST/ISL). Si lo desean, podemos coordinar su seguimiento.',
+        izq,
+        doc.y,
+        { width: anchoUtil },
+      );
+  }
+
   // ---------------- 8. Hoja de ruta de un vistazo ----------------
   seccion(7, 'Hoja de ruta de un vistazo');
   parrafo(

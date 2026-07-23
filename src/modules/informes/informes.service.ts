@@ -255,7 +255,7 @@ export class InformesService {
     diagnosticoId: number,
     nTrabajadores: number,
   ): Promise<DatosDeterministas> {
-    const [diagnostico, resultados, brechasLegales, nCriterios] =
+    const [diagnostico, resultados, brechasLegales, nCriterios, brechasSST] =
       await Promise.all([
         this.prisma.diagnostico.findUniqueOrThrow({
           where: { id: diagnosticoId },
@@ -277,6 +277,29 @@ export class InformesService {
         }),
         // Alcance: nº total de criterios (respuestas) evaluados en el diagnóstico.
         this.prisma.respuestaDiagnostico.count({ where: { diagnosticoId } }),
+        // Brechas de Seguridad y Salud en el Trabajo (para el "Punto de atención
+        // · DS 44" del Ejecutivo, que es condicional a que existan).
+        this.prisma.respuestaDiagnostico.count({
+          where: {
+            diagnosticoId,
+            esBrecha: true,
+            pregunta: {
+              OR: [
+                {
+                  subarea: {
+                    contains: 'SEGURIDAD Y SALUD',
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  subarea: { contains: 'SEREMI DE SALUD', mode: 'insensitive' },
+                },
+                { subarea: { contains: 'psicosocial', mode: 'insensitive' } },
+                { subarea: { contains: 'MUTUALIDAD', mode: 'insensitive' } },
+              ],
+            },
+          },
+        }),
       ]);
 
     const madurezGlobalPct = Number(diagnostico.madurezGlobalPct ?? 0);
@@ -302,6 +325,7 @@ export class InformesService {
       nTrabajadores,
       estructuraRecomendada: estructuraRecomendada(nTrabajadores),
       nCriterios,
+      tieneBrechasSST: brechasSST > 0,
     };
   }
 }

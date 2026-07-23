@@ -107,4 +107,5 @@ export interface DatosDeterministas {
   nTrabajadores: number;
   estructuraRecomendada: number;
   nCriterios: number;
+  tieneBrechasSST: boolean;
 }
