@@ -4,7 +4,6 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { ClaudeService } from '../src/modules/claude/claude.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 
 // Smoke test del módulo Marco Estratégico: guardar/leer (1:1 con ClienteSuite,
@@ -21,26 +20,10 @@ describe('Marco Estratégico (e2e)', () => {
   const adminCorreo = 'admin-marco-smoke@ppthr.cl';
   const empresaCorreo = 'empresa-marco-smoke@ppthr.cl';
 
-  const claudeMock = {
-    revisarMarcoEstrategico: jest.fn().mockResolvedValue({
-      content: [
-        {
-          type: 'text',
-          text: 'La misión y la visión están alineadas. Falta definir un KPI para el objetivo de ventas online.',
-        },
-      ],
-    }),
-    extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
-      respuesta.content.find((b) => b.type === 'text')?.text ?? '',
-  };
-
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(ClaudeService)
-      .useValue(claudeMock)
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
@@ -156,32 +139,5 @@ describe('Marco Estratégico (e2e)', () => {
     // El PUT anterior no mandó "proposito", pero el registro ya existente
     // debe conservarlo (update parcial, no reemplazo completo).
     expect(registros[0].proposito).toContain('profesionalicen');
-  });
-
-  it('revisa coherencia con IA y devuelve { review }', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/marco-estrategico/revisar-ia')
-      .set('Authorization', `Bearer ${empresaToken}`)
-      .send({
-        mision: 'Ofrecemos diagnóstico...',
-        objetivos: ['Subir ventas 20%'],
-      })
-      .expect(201);
-    const body = res.body as { review: string };
-    expect(body.review).toContain('KPI');
-    expect(claudeMock.revisarMarcoEstrategico).toHaveBeenCalled();
-  });
-
-  it('si Claude falla (sin crédito, sin key, etc.) no tira 500, devuelve un aviso', async () => {
-    claudeMock.revisarMarcoEstrategico.mockRejectedValueOnce(
-      new Error('Your credit balance is too low'),
-    );
-    const res = await request(app.getHttpServer())
-      .post('/marco-estrategico/revisar-ia')
-      .set('Authorization', `Bearer ${empresaToken}`)
-      .send({ mision: 'Ofrecemos diagnóstico...' })
-      .expect(201);
-    const body = res.body as { review: string };
-    expect(body.review).toContain('no está disponible');
   });
 });

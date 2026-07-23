@@ -5,7 +5,6 @@ import {
   PROMPT_INFORME_EJECUTIVO,
   PROMPT_HOJA_RUTA,
   PROMPT_CARTA_GANTT,
-  PROMPT_REVISION_MARCO_ESTRATEGICO,
 } from './claude.prompts';
 
 export type TipoPromptInforme = 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT';
@@ -32,23 +31,6 @@ export class ClaudeService {
         {
           role: 'user',
           content: `Datos del diagnóstico en JSON:\n${JSON.stringify(datosDiagnostico)}`,
-        },
-      ],
-    });
-    return response;
-  }
-
-  // Revisión de coherencia del Marco Estratégico — responde texto plano,
-  // no JSON (ver el comentario de PROMPT_REVISION_MARCO_ESTRATEGICO).
-  async revisarMarcoEstrategico(datosMarco: Record<string, unknown>) {
-    const response = await this.client.messages.create({
-      model: 'claude-sonnet-5',
-      max_tokens: 1000,
-      system: PROMPT_REVISION_MARCO_ESTRATEGICO,
-      messages: [
-        {
-          role: 'user',
-          content: `Marco Estratégico en JSON:\n${JSON.stringify(datosMarco)}`,
         },
       ],
     });
