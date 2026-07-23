@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
-import { SolicitudesController } from './solicitudes.controller';
+import {
+  SolicitudesController,
+  SolicitudesPublicasController,
+} from './solicitudes.controller';
 import { SolicitudesService } from './solicitudes.service';
+import { CorreosModule } from '../correos/correos.module';
 
 @Module({
-  controllers: [SolicitudesController],
+  imports: [CorreosModule],
+  controllers: [SolicitudesController, SolicitudesPublicasController],
   providers: [SolicitudesService],
   exports: [SolicitudesService],
 })

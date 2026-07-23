@@ -138,6 +138,38 @@ export class CorreosService {
     });
   }
 
+  // Aviso al admin cuando un cliente solicita un plan/acompañamiento desde sus
+  // resultados (botón "Solicitar plan"). Best-effort: no rompe la solicitud.
+  async avisoSolicitudPlan(
+    correoAdmin: string,
+    empresaNombre: string,
+    tipoServicio: 'PLAN_ACCION' | 'ACOMPANAMIENTO',
+    montoUf: number,
+  ): Promise<void> {
+    if (!correoAdmin) {
+      this.logger.warn(
+        'ADMIN_EMAIL no está configurado — se omite el aviso de solicitud.',
+      );
+      return;
+    }
+    const servicio =
+      tipoServicio === 'PLAN_ACCION' ? 'Plan de acción' : 'Acompañamiento';
+    const titulo = 'Nueva solicitud de servicio';
+    await this.enviar({
+      to: correoAdmin,
+      subject: `Nueva solicitud: ${servicio} — ${empresaNombre}`,
+      text: `${empresaNombre} solicitó ${servicio} (${montoUf} UF) desde sus resultados.`,
+      html: this.plantilla({
+        titulo,
+        preheader: `${empresaNombre} solicitó ${servicio}.`,
+        parrafos: [
+          `<strong>${empresaNombre}</strong> solicitó <strong>${servicio}</strong> (${montoUf} UF) desde la pantalla de resultados de su diagnóstico.`,
+          'La solicitud quedó registrada en estado <strong>Solicitado</strong>. Revísala en el panel para confirmarla y coordinar el pago.',
+        ],
+      }),
+    });
+  }
+
   async avisoEncuestaCompletada(
     correoCliente: string,
     empresaNombre: string,
