@@ -96,19 +96,32 @@ describe('Informes (e2e)', () => {
     HOJA_RUTA: {
       portada: {
         empresa: 'Smoke Test Informes SpA',
-        nivelMadurezGlobal: 'Nivel 2',
+        nivelMadurezGlobal: 'Nivel 2 — Básico (35%)',
         fecha: '2026',
       },
-      puntoDePartida: [{ dimension: 'Marco Estratégico', nivel: 2 }],
-      etapa1MesUno: [
+      accionesPrioritarias: [
         {
+          grupo: 'CUMPLIMIENTO_LEGAL',
           accion: 'Ordenar contratos',
-          dimension: 'Cumplimiento Legal',
+          especifico: 'Escriturar y firmar todos los contratos',
+          indicador: '100% con contrato firmado',
+          alcanzable: 'Plantilla estándar',
+          relevante: 'Evita multa DT',
+          plazo: '15 días',
           responsable: 'RR.HH.',
         },
       ],
-      etapa2Meses2a6: [],
-      etapa3SeisMesesADosAnios: [],
+      accionesRecomendables: [
+        {
+          accion: 'Evaluación de desempeño',
+          especifico: 'Modelo simple anual',
+          indicador: '% evaluados',
+          alcanzable: 'Pauta común',
+          relevante: 'Desarrolla al equipo',
+          cuando: 'a futuro',
+        },
+      ],
+      accionesCondicionales: [],
       cierre: 'Podemos acompañar la ejecución.',
     },
     GANTT: {

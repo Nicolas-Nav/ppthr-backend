@@ -163,9 +163,14 @@ export class InformesService {
         };
       }
       case 'HOJA_RUTA': {
+        const datos = await this.construirDatosDeterministas(
+          informe.diagnosticoId,
+          informe.diagnostico.empresa.nTrabajadores,
+        );
         const buffer = await renderPptx(
           informe.contenidoJson as unknown as HojaRutaContenido,
           empresa,
+          datos,
         );
         return {
           buffer,
