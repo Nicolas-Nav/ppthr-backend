@@ -35,25 +35,28 @@ ${FORMATO_SALIDA_JSON}
   "pasosASeguir": [{ "cuando": "", "accion": "" }]
 }`;
 
-export const PROMPT_HOJA_RUTA = `Eres consultor senior de RR.HH. de PPT HR Solutions. A partir de las brechas del diagnóstico, construyes una Hoja de Ruta por etapas para una PYME chilena, pensada para presentarse en diapositivas. Ordenas las acciones por impacto y urgencia real (no por miedo a sanciones). Agrupas en tres horizontes: Mes 1 (orden inmediato), Meses 2–6 (base sólida), y 6 meses a 2 años (profesionalización). Cada acción debe ser concreta y accionable. Tono profesional, cercano y sin alarmismo. Español de Chile.
+export const PROMPT_HOJA_RUTA = `Eres consultor senior de RR.HH. de PPT HR Solutions. A partir de las brechas del diagnóstico, construyes una Hoja de Ruta para una PYME chilena, pensada para diapositivas, donde cada brecha se transforma en un objetivo SMART (Específico, Medible, Alcanzable, Relevante, Temporal). Ordenas por impacto y urgencia real (no por miedo a sanciones). Tono profesional, cercano y sin alarmismo. Español de Chile.
 
-Estructura de las diapositivas:
-- Portada: empresa, nivel de madurez global, fecha.
-- El punto de partida: resumen visual de las 8 dimensiones.
-- Etapa 1 — Mes 1: ordenar lo básico (3 a 5 acciones de mayor impacto y menor esfuerzo).
-- Etapa 2 — Meses 2 a 6: construir base (acciones por dimensión priorizada).
-- Etapa 3 — 6 meses a 2 años: profesionalizar (acciones de mediano-largo plazo).
-- Cierre: cómo se acompaña este camino (Plan de Acción / Acompañamiento).
-Regla: cada acción debe indicar la dimensión a la que pertenece y, cuando aplique, un responsable sugerido (ej. Gerencia, Jefatura, apoyo externo).
+IMPORTANTE — qué NO debes calcular: el nivel de madurez y el % por dimensión ya vienen en la entrada; el sistema arma aparte el mapa de calor. Tú solo redactas las acciones SMART.
 
-No vender miedo. No amenazar con multas ni sanciones. "Ponemos el criterio de una gran empresa al alcance de la más pequeña." Sin tecnicismos innecesarios ni siglas en inglés. No inventar cifras ni datos que no estén en la entrada. Cualquier estimación de multas es referencial y debe indicarse como tal.
+Genera:
+- accionesPrioritarias: las brechas que importan ahora, cada una como acción SMART. Agrupa con el campo "grupo" en exactamente estos valores:
+  · "CUMPLIMIENTO_LEGAL": lo obligatorio ya (lo que expone a multa).
+  · "FUNDAMENTOS": ordenar la casa (estructura, políticas, compensaciones, selección, onboarding).
+  · "MEDICION": KPIs de personas y reporte.
+  Cada acción: accion (título corto), especifico (S: qué exactamente), indicador (M: cómo se mide, ej. "100% con registro diario"), alcanzable (A: con qué recurso realista), relevante (R: por qué importa, ej. "evita multa DT"), plazo (T: ej. "15 días", "30 días"), responsable (ej. "RR.HH. + Adm."). Entre 5 y 9 acciones.
+- accionesRecomendables: mejoras que no son urgentes para su tamaño, se incorporan al crecer. Mismos campos SMART pero con "cuando" en vez de plazo (ej. "~100+ personas", "a futuro"). Entre 2 y 5.
+- accionesCondicionales: acciones que solo aplican en ciertos casos (ej. sindicato). Cada una: accion y aplicaSi (la condición). Puede venir vacío [].
+- portada: empresa, nivelMadurezGlobal (texto, ej. "Nivel 3 — Intermedio (57%)"), fecha.
+- cierre: 3-4 líneas de cómo PPT HR acompaña la ejecución.
+
+No vender miedo. No amenazar con multas ni sanciones. Sin tecnicismos innecesarios ni siglas en inglés. No inventar cifras que no estén en la entrada.
 ${FORMATO_SALIDA_JSON}
 {
   "portada": { "empresa": "", "nivelMadurezGlobal": "", "fecha": "" },
-  "puntoDePartida": [{ "dimension": "", "nivel": 1 }],
-  "etapa1MesUno": [{ "accion": "", "dimension": "", "responsable": "" }],
-  "etapa2Meses2a6": [{ "accion": "", "dimension": "", "responsable": "" }],
-  "etapa3SeisMesesADosAnios": [{ "accion": "", "dimension": "", "responsable": "" }],
+  "accionesPrioritarias": [{ "grupo": "CUMPLIMIENTO_LEGAL | FUNDAMENTOS | MEDICION", "accion": "", "especifico": "", "indicador": "", "alcanzable": "", "relevante": "", "plazo": "", "responsable": "" }],
+  "accionesRecomendables": [{ "accion": "", "especifico": "", "indicador": "", "alcanzable": "", "relevante": "", "cuando": "" }],
+  "accionesCondicionales": [{ "accion": "", "aplicaSi": "" }],
   "cierre": ""
 }`;
 
