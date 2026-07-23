@@ -114,8 +114,9 @@ describe('Informes (e2e)', () => {
     GANTT: {
       tareas: [
         {
-          fase: 'Fase 1',
+          fase: 'CUMPLIMIENTO',
           tarea: 'Ordenar contratos',
+          pasos: ['1) Revisar contratos', '2) Firmar anexos'],
           dimension: 'Cumplimiento Legal',
           prioridad: 'Alta',
           responsable: 'RR.HH.',

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 
 // Smoke test de Solicitud (Plan de Acción / Acompañamiento): el pedido hoy
@@ -16,12 +17,23 @@ describe('Solicitudes (e2e)', () => {
   let empresaId: number;
   let solicitudId: number;
   let adminToken: string;
+  let diagToken: string;
   const adminCorreo = 'admin-solicitudes-smoke@ppthr.cl';
+  const correosMock = {
+    avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
+    avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+    avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
+    avisoSolicitudPlan: jest.fn().mockResolvedValue(undefined),
+    invitacionCuenta: jest.fn().mockResolvedValue(undefined),
+  };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(CorreosService)
+      .useValue(correosMock)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
@@ -48,13 +60,17 @@ describe('Solicitudes (e2e)', () => {
         region: 'Metropolitana',
       });
     empresaId = (empresaRes.body as { id: number }).id;
+
+    // Diagnóstico para tener un token de continuación (credencial del endpoint
+    // público de solicitud).
+    const diag = await prisma.diagnostico.create({ data: { empresaId } });
+    diagToken = diag.tokenContinuacion;
   }, 15000);
 
   afterAll(async () => {
-    if (solicitudId) {
-      await prisma.solicitud.deleteMany({ where: { id: solicitudId } });
-    }
     if (empresaId) {
+      await prisma.solicitud.deleteMany({ where: { empresaId } });
+      await prisma.diagnostico.deleteMany({ where: { empresaId } });
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
     }
     await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });
@@ -131,5 +147,27 @@ describe('Solicitudes (e2e)', () => {
       .expect(200);
     const body = res.body as { id: number }[];
     expect(body.map((s) => s.id)).toContain(solicitudId);
+  });
+
+  it('crea una Solicitud pública desde Resultados (token del diagnóstico), con monto fijo por servicio', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/solicitudes/publica')
+      .send({ token: diagToken, tipoServicio: 'ACOMPANAMIENTO' })
+      .expect(201);
+    expect((res.body as { ok: boolean }).ok).toBe(true);
+
+    const sol = await prisma.solicitud.findFirst({
+      where: { empresaId, tipoServicio: 'ACOMPANAMIENTO' },
+      orderBy: { id: 'desc' },
+    });
+    expect(sol?.estado).toBe('SOLICITADO');
+    expect(Number(sol?.montoUf)).toBe(4);
+  });
+
+  it('rechaza la solicitud pública con un token inválido (404)', async () => {
+    await request(app.getHttpServer())
+      .post('/solicitudes/publica')
+      .send({ token: 'token-inexistente', tipoServicio: 'PLAN_ACCION' })
+      .expect(404);
   });
 });
