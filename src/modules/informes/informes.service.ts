@@ -183,6 +183,7 @@ export class InformesService {
         const buffer = await renderXlsx(
           informe.contenidoJson as unknown as GanttContenido,
           empresa,
+          informe.fechaGeneracion,
         );
         return {
           buffer,
