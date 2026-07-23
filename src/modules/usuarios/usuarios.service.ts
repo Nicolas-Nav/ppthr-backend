@@ -1,6 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CorreosService } from '../correos/correos.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
 
 const SELECT_SIN_PASSWORD = {
@@ -12,9 +19,15 @@ const SELECT_SIN_PASSWORD = {
   createdAt: true,
 } as const;
 
+const DIAS_VALIDEZ_INVITACION = 7;
+
 @Injectable()
 export class UsuariosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly correos: CorreosService,
+    private readonly config: ConfigService,
+  ) {}
 
   findByCorreo(correo: string) {
     return this.prisma.usuario.findUnique({ where: { correo } });
@@ -53,5 +66,99 @@ export class UsuariosService {
 
   validarPassword(passwordPlano: string, passwordHash: string) {
     return bcrypt.compare(passwordPlano, passwordHash);
+  }
+
+  // ── Invitación de cuenta (opción B, Ley 21.719) ─────────────────────────────
+  // El admin invita a la empresa; el sistema crea el usuario SIN contraseña y le
+  // envía un link para que el propio cliente la defina. Nadie más la conoce.
+  async invitar(clienteSuiteId: number) {
+    const cs = await this.prisma.clienteSuite.findUnique({
+      where: { id: clienteSuiteId },
+      include: { usuarios: true },
+    });
+    if (!cs) throw new NotFoundException('ClienteSuite no encontrado');
+    if (!cs.correo) {
+      throw new BadRequestException(
+        'La empresa no tiene correo registrado para enviar la invitación',
+      );
+    }
+
+    // Si ya activó su cuenta, no se reinvita.
+    if (cs.usuarios.some((u) => u.passwordHash)) {
+      throw new BadRequestException('Esta empresa ya tiene una cuenta activa');
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const expira = new Date(
+      Date.now() + DIAS_VALIDEZ_INVITACION * 24 * 60 * 60 * 1000,
+    );
+    const nombre = cs.contacto ?? cs.razonSocial;
+    const pendiente = cs.usuarios.find((u) => !u.passwordHash);
+
+    if (pendiente) {
+      // Reenvío: renueva el token del usuario pendiente.
+      await this.prisma.usuario.update({
+        where: { id: pendiente.id },
+        data: { tokenActivacion: token, tokenActivacionExpira: expira },
+      });
+    } else {
+      const correoTomado = await this.findByCorreo(cs.correo);
+      if (correoTomado) {
+        throw new BadRequestException(
+          'Ya existe un usuario con ese correo en el sistema',
+        );
+      }
+      await this.prisma.usuario.create({
+        data: {
+          nombre,
+          correo: cs.correo,
+          rol: 'EMPRESA',
+          clienteSuiteId: cs.id,
+          tokenActivacion: token,
+          tokenActivacionExpira: expira,
+        },
+      });
+    }
+
+    const base =
+      this.config.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
+    await this.correos.invitacionCuenta(
+      cs.correo,
+      nombre,
+      cs.razonSocial,
+      `${base}/activar/${token}`,
+    );
+    return { ok: true };
+  }
+
+  // Datos mínimos para la pantalla de activación (a quién va dirigida).
+  async datosActivacion(token: string) {
+    const u = await this.buscarPorTokenValido(token);
+    return { nombre: u.nombre, correo: u.correo };
+  }
+
+  // El cliente define su contraseña con el token; el token queda inutilizado.
+  async activar(token: string, password: string) {
+    const u = await this.buscarPorTokenValido(token);
+    const passwordHash = await bcrypt.hash(password, 10);
+    await this.prisma.usuario.update({
+      where: { id: u.id },
+      data: {
+        passwordHash,
+        tokenActivacion: null,
+        tokenActivacionExpira: null,
+      },
+    });
+    return { ok: true };
+  }
+
+  private async buscarPorTokenValido(token: string) {
+    const u = await this.prisma.usuario.findUnique({
+      where: { tokenActivacion: token },
+    });
+    if (!u || !u.tokenActivacionExpira || u.tokenActivacionExpira < new Date()) {
+      throw new NotFoundException('Invitación inválida o expirada');
+    }
+    return u;
   }
 }

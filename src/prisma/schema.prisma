@@ -253,10 +253,15 @@ model Usuario {
   id              Int           @id @default(autoincrement())
   nombre          String
   correo          String        @unique
-  passwordHash    String
+  // Opcional: una cuenta creada por invitación no tiene contraseña hasta que el
+  // propio cliente la define con el token de activación (Ley 21.719, opción B).
+  passwordHash    String?
   rol             RolUsuario
   clienteSuiteId  Int?
   clienteSuite    ClienteSuite? @relation(fields: [clienteSuiteId], references: [id])
+  // Invitación: token de un solo uso para que el cliente fije su contraseña.
+  tokenActivacion       String?   @unique
+  tokenActivacionExpira DateTime?
   createdAt       DateTime      @default(now())
 
   @@map("usuarios")
