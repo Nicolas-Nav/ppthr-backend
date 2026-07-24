@@ -314,3 +314,16 @@ model RegistroAuditoria {
   @@index([usuarioId])
   @@map("registro_auditoria")
 }
+
+// Evento de uso de un módulo de la Suite (para el reporte G: módulos más/menos
+// usados). Solo se registra el módulo y opcionalmente el cliente; el reporte es
+// agregado y anonimizado.
+model EventoUso {
+  id             Int      @id @default(autoincrement())
+  clienteSuiteId Int?
+  modulo         String
+  createdAt      DateTime @default(now())
+
+  @@index([modulo])
+  @@map("eventos_uso")
+}

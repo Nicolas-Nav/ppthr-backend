@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PreguntasService } from '../preguntas/preguntas.service';
 import { UTM_CLP, costoRotacionClp } from '../informes/informes.datos';
 
 export interface Conteo {
@@ -21,12 +22,25 @@ const SERVICIO_LABEL: Record<string, string> = {
 // anonimizados — nunca se devuelve una empresa identificable. Cubre las
 // familias del doc "Reportes_Internos_Indicadores_Administrador": A (Cartera),
 // B (Madurez), C (Brechas frecuentes), D (Benchmarking: percentiles por
-// dimensión), E (Cumplimiento legal), F (Conversión + MRR/ARR) y parte de G
-// (tiempo promedio del diagnóstico). El uso por módulo y los puntos de abandono
-// por pregunta requieren instrumentación de eventos que aún no existe.
+// dimensión), E (Cumplimiento legal), F (Conversión + MRR/ARR) y G (Uso:
+// tiempo promedio del diagnóstico, abandono por dimensión y aperturas por
+// módulo de la Suite vía EventoUso).
+
+// Etiquetas legibles de los módulos de la Suite (para el reporte de uso G).
+const MODULO_LABEL: Record<string, string> = {
+  portada: 'Portada',
+  dimension: 'Dimensiones',
+  marco: 'Marco Estratégico',
+  'mi-diagnostico': 'Mi Diagnóstico',
+  'mis-informes': 'Mis Informes',
+};
+
 @Injectable()
 export class ReportesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly preguntasService: PreguntasService,
+  ) {}
 
   private aConteos(
     filas: Array<{ _count: { _all: number } }>,
@@ -198,48 +212,66 @@ export class ReportesService {
       .sort((a, b) => a.mes.localeCompare(b.mes));
 
     // ── Familias C (brechas), D (benchmarking), E (cumplimiento), MRR y G ──
-    const [brechas, dimValores, mrrAgg, tiempos, empresasNTrab] =
-      await Promise.all([
-        this.prisma.respuestaDiagnostico.findMany({
-          where: { esBrecha: true, diagnostico: { estado: 'COMPLETADO' } },
-          select: {
-            valorCumplimiento: true,
-            pregunta: {
-              select: {
-                texto: true,
-                dimension: true,
-                subarea: true,
-                multaUtmMax: true,
-              },
-            },
-            diagnostico: {
-              select: {
-                empresaId: true,
-                empresa: { select: { sector: true, tamano: true } },
-              },
+    const [
+      brechas,
+      dimValores,
+      mrrAgg,
+      tiempos,
+      empresasNTrab,
+      iniciadosConResp,
+      eventosUso,
+    ] = await Promise.all([
+      this.prisma.respuestaDiagnostico.findMany({
+        where: { esBrecha: true, diagnostico: { estado: 'COMPLETADO' } },
+        select: {
+          valorCumplimiento: true,
+          pregunta: {
+            select: {
+              texto: true,
+              dimension: true,
+              subarea: true,
+              multaUtmMax: true,
             },
           },
-        }),
-        this.prisma.dimensionResultado.findMany({
-          where: { diagnostico: { estado: 'COMPLETADO' } },
-          select: { dimension: true, porcentaje: true },
-        }),
-        this.prisma.solicitud.aggregate({
-          where: {
-            tipoServicio: 'ACOMPANAMIENTO',
-            estado: { in: ['CONFIRMADO', 'PAGADO'] },
+          diagnostico: {
+            select: {
+              empresaId: true,
+              empresa: { select: { sector: true, tamano: true } },
+            },
           },
-          _sum: { montoUf: true },
-        }),
-        this.prisma.diagnostico.findMany({
-          where: { estado: 'COMPLETADO' },
-          select: { createdAt: true, fecha: true },
-        }),
-        this.prisma.empresa.findMany({
-          where: { diagnosticos: { some: { estado: 'COMPLETADO' } } },
-          select: { nTrabajadores: true },
-        }),
-      ]);
+        },
+      }),
+      this.prisma.dimensionResultado.findMany({
+        where: { diagnostico: { estado: 'COMPLETADO' } },
+        select: { dimension: true, porcentaje: true },
+      }),
+      this.prisma.solicitud.aggregate({
+        where: {
+          tipoServicio: 'ACOMPANAMIENTO',
+          estado: { in: ['CONFIRMADO', 'PAGADO'] },
+        },
+        _sum: { montoUf: true },
+      }),
+      this.prisma.diagnostico.findMany({
+        where: { estado: 'COMPLETADO' },
+        select: { createdAt: true, fecha: true },
+      }),
+      this.prisma.empresa.findMany({
+        where: { diagnosticos: { some: { estado: 'COMPLETADO' } } },
+        select: { nTrabajadores: true },
+      }),
+      // G. Abandono: diagnósticos empezados y no terminados, con las respuestas
+      // que alcanzaron a dar (para ver en qué módulo se quedaron).
+      this.prisma.diagnostico.findMany({
+        where: { estado: 'INICIADO' },
+        select: { respuestas: { select: { preguntaId: true } } },
+      }),
+      // G. Uso: eventos de apertura de módulos de la Suite.
+      this.prisma.eventoUso.groupBy({
+        by: ['modulo'],
+        _count: { _all: true },
+      }),
+    ]);
 
     // C. Brechas más frecuentes (transversales, por dimensión, sector, tamaño).
     const contar = (
@@ -337,6 +369,51 @@ export class ReportesService {
           )
         : null;
 
+    // G. Abandono por dimensión: para cada diagnóstico iniciado y no terminado,
+    // buscamos la dimensión de la última pregunta que alcanzó a responder. Así
+    // vemos en qué punto de la encuesta se está quedando la gente.
+    const preguntas = await this.preguntasService.findAll();
+    const infoPorPregunta = new Map(
+      preguntas.map((p) => [
+        p.id,
+        { dimension: p.dimension, orden: p.orden ?? 0 },
+      ]),
+    );
+    const abandonoPorDimension = new Map<string, number>();
+    let sinResponder = 0;
+    for (const diag of iniciadosConResp) {
+      if (diag.respuestas.length === 0) {
+        sinResponder += 1;
+        continue;
+      }
+      // La pregunta respondida más avanzada (mayor orden) marca dónde se detuvo.
+      let dim = '—';
+      let maxOrden = -1;
+      for (const r of diag.respuestas) {
+        const info = infoPorPregunta.get(r.preguntaId);
+        if (info && info.orden > maxOrden) {
+          maxOrden = info.orden;
+          dim = info.dimension;
+        }
+      }
+      abandonoPorDimension.set(dim, (abandonoPorDimension.get(dim) ?? 0) + 1);
+    }
+    const abandono = {
+      sinResponder,
+      porDimension: [...abandonoPorDimension.entries()]
+        .map(([dimension, cantidad]) => ({ dimension, cantidad }))
+        .sort((a, b) => b.cantidad - a.cantidad),
+    };
+
+    // G. Uso por módulo de la Suite (aperturas registradas por EventoUso).
+    const usoPorModulo = eventosUso
+      .map((e) => ({
+        modulo: e.modulo,
+        etiqueta: MODULO_LABEL[e.modulo] ?? e.modulo,
+        aperturas: e._count._all,
+      }))
+      .sort((a, b) => b.aperturas - a.aperturas);
+
     return {
       cartera: {
         totalEmpresas,
@@ -401,6 +478,8 @@ export class ReportesService {
       },
       uso: {
         tiempoPromedioMin,
+        abandono,
+        porModulo: usoPorModulo,
       },
     };
   }
