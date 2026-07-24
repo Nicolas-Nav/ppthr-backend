@@ -68,7 +68,7 @@ src/
 
 ## Modelo de datos
 
-El detalle de las tablas base (para qué sirve cada una, campos y relaciones) está en `Modelo_Datos_PPT_HR.docx`, en la carpeta compartida del proyecto. Además del modelo original se agregó `marco_libre` (borrador libre del Marco Estratégico por token, ver más abajo).
+El detalle de las tablas base (para qué sirve cada una, campos y relaciones) está en `Modelo_Datos_PPT_HR.docx`, en la carpeta compartida del proyecto.
 
 ## Scripts útiles
 
@@ -82,7 +82,7 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Smoke test del flujo de encuesta
 
-`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite) y la revisión de coherencia con IA. `test/clientes-suite.e2e-spec.ts` cubre convertir una Empresa en ClienteSuite. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelos después de tocar cualquiera de esos módulos para confirmar que no se rompió nada.
+`test/encuestas.e2e-spec.ts` corre el flujo completo contra la base real de Aiven (crea empresa → inicia diagnóstico → valida tipo de respuesta → progreso → gates reales → finaliza y calcula puntaje) y limpia los datos que crea al final. `test/marco-estrategico.e2e-spec.ts` cubre guardar/leer el Marco Estratégico (1:1 con ClienteSuite, solo con login). `test/clientes-suite.e2e-spec.ts` cubre convertir una Empresa en ClienteSuite. Claude y Correos van mockeados (no gasta API real ni manda mail). Córrelos después de tocar cualquiera de esos módulos para confirmar que no se rompió nada.
 
 ## Empresa (CRUD)
 
@@ -94,12 +94,9 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Marco Estratégico
 
-Dos formas de guardarlo:
+**Solo para un Cliente Suite con sesión** — todo el controller exige `JwtAuthGuard`. `GET/PUT /marco-estrategico/:clienteSuiteId` es un documento vivo 1:1 con `ClienteSuite`: el `PUT` crea la primera vez y actualiza después (nunca genera una fila nueva). Incluye `propósito`, `misión`, `visión`, `propuestaValor`, `foda`, `valores`, `objetivos`, `estrategias`, `iniciativas`, `kpis`, `seguimiento` y `puenteRrhh`. Lo consume la Suite del frontend (`/marco`): el cliente logueado carga/guarda por `clienteSuiteId` y los datos de empresa se prellenan read-only desde `GET /clientes-suite/:id` (el `empresa` que viaje en el `PUT` lo descarta el `whitelist`).
 
-- **Por ClienteSuite (con login):** `GET/PUT /marco-estrategico/:clienteSuiteId` — documento vivo 1:1 con `ClienteSuite`, el `PUT` crea la primera vez y actualiza después (nunca genera una fila nueva). Incluye `propósito`, `misión`, `visión`, `propuestaValor`, `foda`, `valores`, `objetivos`, `estrategias`, `iniciativas`, `kpis`, `seguimiento` y `puenteRrhh`. **Ya lo consume la Suite del frontend** (`/marco` embebido): el cliente logueado carga/guarda su marco por `clienteSuiteId` y los datos de empresa se prellenan read-only desde `GET /clientes-suite/:id` (el `empresa` que viaje en el `PUT` lo descarta el `whitelist`).
-- **Borrador libre (sin login), por token:** `GET/PUT /marco-estrategico/libre/:token` — respaldan la página **pública** `/marco-estrategico` del frontend. Cada navegador guarda su marco como un blob JSON en la tabla `marco_libre`, identificado por un `token` (UUID en localStorage).
-
-`POST /marco-estrategico/revisar-ia` — **público**, recibe el borrador (no necesita estar guardado) y devuelve `{ review: string }` con una lectura de coherencia entre misión/visión/objetivos/KPIs, igual al contrato que ya espera `Marco-estrategico_v10.html` (`AI_ENDPOINT`). Degrada sin romper si Claude no está disponible (mismo criterio que `finalizar()`).
+Se **retiró** el modo libre por token (`GET/PUT /marco-estrategico/libre/:token` + tabla `marco_libre`) y la **revisión de coherencia con IA** (`POST /marco-estrategico/revisar-ia`): el resumen del Marco muestra alertas de coherencia calculadas en el cliente.
 
 ## Usuarios
 
@@ -134,7 +131,7 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 ## Auth y permisos
 
-`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId`, `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). En cambio `GET/PUT /marco-estrategico/libre/:token` y `POST /marco-estrategico/revisar-ia` son **públicos** (respaldan la página libre del Marco). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
+`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId` (todo el módulo exige login), `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
 
 ### Rate limiting
 
@@ -142,7 +139,6 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 - **Global:** 100 req/min.
 - **`POST /auth/login`:** 10/min — fuerza bruta de contraseñas.
-- **`POST /marco-estrategico/revisar-ia`:** 5/min — cada llamada consume API de IA (costo).
 - **`POST /empresas`** y **`POST /solicitudes/publica`:** 5/min — spam (endpoints públicos).
 - **Encuesta exenta (`@SkipThrottle`):** `GET /encuestas/:token`, `POST /encuestas/:token/respuestas` y `GET .../progreso`. Responder el diagnóstico son ~194 `POST` (uno por pregunta) en pocos minutos; con el límite global se cortaba a mitad con 429 y `finalizar` fallaba. Va protegido por el token del diagnóstico. `iniciar`/`finalizar` sí quedan bajo el límite global.
 
@@ -155,7 +151,7 @@ Al superar el límite responde **429 Too Many Requests**. Los límites por endpo
 Para no ir a Aiven por datos estáticos/caros en cada request:
 
 - **Preguntas** (las 194, estáticas): `PreguntasService` las cachea en memoria (`findAll`/`findByDimension`/`findById`). El flujo de encuesta (`guardarRespuesta` ~194 veces por diagnóstico, `progreso`, `finalizar`) las lee del cache en vez de la BD. Solo cambian al re-seedear, que reinicia el proceso y limpia el cache. Además `GET /preguntas` responde con `Cache-Control: public, max-age=3600` (cache del navegador).
-- **Reportes** (`GET /reportes/resumen`): son ~17 queries de agregación; el resultado se cachea en memoria **60 s** (el panel no necesita datos al segundo).
+- **Reportes** (`GET /reportes/resumen`): son ~22 queries de agregación (familias A–G + MRR); el resultado se cachea en memoria **60 s** (el panel no necesita datos al segundo).
 
 ## Solicitudes
 
@@ -171,7 +167,7 @@ Para no ir a Aiven por datos estáticos/caros en cada request:
 ## Informes: render real
 
 `POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`. **La IA se llama solo al _generar_ (`POST /informes/diagnostico/:id/:tipo`), que guarda el JSON en `contenidoJson`; descargar re-renderiza ese JSON y no gasta API.** Los 3 son réplica fiel de los entregables reales de Patricio (v2):
-- **EJECUTIVO** → PDF (`pdfkit`): portada, índice y 9 secciones (intro + tabla con nº de criterios + mercado, método 6R, diagnóstico en una página con semáforo y cifras $, fortalezas con 3 tarjetas, plan de acción por prioridad, estructura RR.HH. con organigrama, hoja de ruta con color por fase + contexto de mercado, conclusión con "Pasos a seguir" y caja "¿Cómo avanzamos?", quiénes somos con **foto + trayectoria + formación del fundador**). Las imágenes viven en `src/modules/informes/assets/` (copiadas a `dist` por `nest-cli.json`).
+- **EJECUTIVO** → PDF (`pdfkit`): portada, índice y 9 secciones (intro + tabla con nº de criterios + mercado, método 6R, diagnóstico en una página con semáforo y cifras $, fortalezas con 3 tarjetas, plan de acción por prioridad, estructura RR.HH. con organigrama **+ tabla condicional "Punto de atención · SST (DS 44)"** si hay brechas de seguridad y salud, hoja de ruta con color por fase + contexto de mercado, conclusión con "Pasos a seguir" y caja "¿Cómo avanzamos?", quiénes somos con **foto + trayectoria + formación del fundador**). Las imágenes viven en `src/modules/informes/assets/` (copiadas a `dist` por `nest-cli.json`).
 - **HOJA_RUTA** → PPTX (`pptxgenjs`), **8 slides en formato SMART**: portada, método 6R ("dónde estamos" con ESTÁS AQUÍ), **mapa de calor** (8 dimensiones por bucket de %, determinista), explicación SMART con ejemplo real, vista macro por etapas, tabla SMART prioritaria agrupada (Cumplimiento/Fundamentos/Medición), recomendable/condicional, y cierre.
 - **GANTT** → XLSX (`exceljs`), **2 hojas** como el entregable: "Cuadro de Mando" (KPIs con fórmulas cruzadas: avance global, listas, en curso, pendientes, atrasadas, total, avance por fase) y "Carta Gantt" (# · Acción·paso a paso · Responsable · Inicio · Días · Fin · Estado con validación+formato condicional · % Avance · cronograma S1–S13 + buckets Mes 4-6/7-12/Año 2). El cliente actualiza Estado/%Avance y el tablero recalcula.
 
@@ -187,6 +183,5 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 - **`CLAUDE_API_KEY` con saldo** — la cuenta Anthropic está en $0 (Patricio la carga cerca de operar). No bloquea código: las demos de los 3 informes se hicieron con el JSON escrito a mano.
 - **Infra a Chile (antes de prod):** migrar la BD de **Aiven** a **GCP Santiago** (Cloud SQL) — es lo que vuelve verdadera la Política de Privacidad. Configurar respaldos cifrados.
 - **Retención (Ley 21.719):** plazos confirmados (empresas/diagnósticos 24m, auditoría 5a); falta decidir borrado **automático vs manual** e implementarlo.
-- Reportes **C/D/E/G** + MRR/retención (familias que faltan del panel admin).
-- **Migrar el borrador libre del Marco** (`marco_libre`, por token) al `MarcoEstrategico` del cliente al convertir el lead. El cliente logueado ya trabaja sobre su `MarcoEstrategico` real; falta traspasar un borrador hecho **antes** de tener cuenta.
-- **DS 44** (opcional): tabla condicional "Punto de atención · SST" en el Ejecutivo, solo cuando hay brechas de seguridad y salud.
+- **Sesión en cookie httpOnly + middleware** (frontend): hoy el JWT va en `localStorage` con guard cliente; migrarlo a cookie httpOnly + un `middleware.ts` daría guard SSR sin "flash" y más resistencia a XSS. La seguridad real ya la hace el backend (verifica la firma en cada request).
+- **Reportes-G** (uso por módulo, abandono por pregunta): requieren instrumentación de eventos que aún no existe.
