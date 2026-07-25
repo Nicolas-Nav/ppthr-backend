@@ -67,7 +67,7 @@ runbook completo con arquitectura, pasos y **costos (3 versiones de precio)**.
 
 ```
 src/
-  modules/        lógica de negocio (empresas, clientes-suite, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos)
+  modules/        lógica de negocio (empresas, clientes-suite, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos, solicitudes, reportes, eventos)
   common/         guards, interceptors, filters y decorators compartidos
   config/         configuración de app y base de datos
   prisma/         schema.prisma + cliente de Prisma
@@ -172,6 +172,12 @@ Para no ir a Aiven por datos estáticos/caros en cada request:
 
 `InformeGenerado.solicitudId` existe en el schema para eventualmente ligar una Hoja de Ruta/Carta Gantt activada a la solicitud que la pagó, pero esa conexión todavía no está implementada.
 
+## Reportes (panel interno) y eventos de uso
+
+`GET /reportes/resumen` (**solo ADMIN**) devuelve indicadores **agregados y anonimizados** (SEG-04 / Ley 21.719 — nunca una empresa identificable) para el panel del administrador. Cubre las familias del doc `Reportes_Internos_Indicadores_Administrador`: **A** Cartera, **B** Madurez, **C** Brechas frecuentes, **D** Benchmarking (percentiles por dimensión), **E** Cumplimiento legal, **F** Conversión + MRR/ARR y **G** Uso (tiempo promedio del diagnóstico, **abandono por dimensión** y **aperturas por módulo** de la Suite). El resumen se cachea 60s en memoria (son ~17 queries a Aiven).
+
+`POST /eventos { modulo }` (módulo `eventos`, requiere sesión) registra la apertura de un módulo de la Suite en la tabla `EventoUso` para alimentar el uso (G). El frontend lo dispara con un componente `RegistrarUso` en las páginas `portada`, `dimension`, `marco`, `mi-diagnostico` y `mis-informes`.
+
 ## Informes: render real
 
 `POST /informes/:id/descargar` arma el archivo real al momento de la descarga (no se almacena) según `informe.tipo`. **La IA se llama solo al _generar_ (`POST /informes/diagnostico/:id/:tipo`), que guarda el JSON en `contenidoJson`; descargar re-renderiza ese JSON y no gasta API.** Los 3 son réplica fiel de los entregables reales de Patricio (v2):
@@ -189,7 +195,7 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 
 - **Correo a producción:** apuntar `ADMIN_EMAIL` a `contacto@ppthr.cl` (decidido por Patricio) y activar Google Workspace del dominio para el remitente propio. `JWT_SECRET` real (hoy `changeme`). `CorreosService` degrada sin romper si falta config.
 - **`CLAUDE_API_KEY` con saldo** — la cuenta Anthropic está en $0 (Patricio la carga cerca de operar). No bloquea código: las demos de los 3 informes se hicieron con el JSON escrito a mano.
-- **Infra a Chile (antes de prod):** migrar la BD de **Aiven** a **GCP Santiago** (Cloud SQL) — es lo que vuelve verdadera la Política de Privacidad. Configurar respaldos cifrados.
+- **Infra a Chile (antes de prod):** la infraestructura ya está **como código** en [`infra/`](infra/) (Dockerfile, Terraform y runbook — ver [`infra/DEPLOY.md`](infra/DEPLOY.md)); **falta ejecutarla**: crear el proyecto GCP, `terraform apply` y migrar la BD de **Aiven** a **GCP Santiago**. Es lo que vuelve verdadera la Política de Privacidad. Pendiente también configurar respaldos.
 - **Retención (Ley 21.719):** plazos confirmados (empresas/diagnósticos 24m, auditoría 5a); falta decidir borrado **automático vs manual** e implementarlo.
 - **Sesión en cookie httpOnly + middleware** (frontend): hoy el JWT va en `localStorage` con guard cliente; migrarlo a cookie httpOnly + un `middleware.ts` daría guard SSR sin "flash" y más resistencia a XSS. La seguridad real ya la hace el backend (verifica la firma en cada request).
-- **Reportes-G** (uso por módulo, abandono por pregunta): requieren instrumentación de eventos que aún no existe.
+- ✅ **Reportes-G** (uso por módulo, abandono por dimensión): implementado. El uso se registra vía `EventoUso` (módulo `eventos`, `POST /eventos` desde las páginas de la Suite) y el abandono se calcula sobre los diagnósticos `INICIADO` según la última pregunta respondida.
