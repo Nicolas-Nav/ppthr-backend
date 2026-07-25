@@ -55,6 +55,14 @@ npm run start:dev
 
 Queda escuchando en `http://localhost:3001` (ver `PORT` en `.env`).
 
+## Despliegue e infraestructura (GCP)
+
+Toda la infra para montar el proyecto en Google Cloud (región Santiago, por Ley
+21.719) está como código en [`infra/`](infra/): `Dockerfile`, Terraform y el
+runbook completo con arquitectura, pasos y **costos (3 versiones de precio)**.
+
+👉 **Guía: [`infra/DEPLOY.md`](infra/DEPLOY.md)**
+
 ## Estructura del proyecto
 
 ```
