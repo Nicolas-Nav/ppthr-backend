@@ -1,0 +1,405 @@
+terraform {
+  required_version = ">= 1.6"
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 6.0"
+    }
+  }
+  # Recomendado: guardar el state en un bucket GCS (contiene secretos).
+  # backend "gcs" { bucket = "ppthr-tfstate" prefix = "prod" }
+}
+
+provider "google" {
+  project = var.project_id
+  region  = var.region
+}
+
+locals {
+  is_vm       = var.db_engine == "vm"
+  is_cloudsql = var.db_engine == "cloudsql"
+  subnet_cidr = "10.10.0.0/24"
+}
+
+# ── APIs necesarias ──
+resource "google_project_service" "apis" {
+  for_each = toset([
+    "run.googleapis.com",
+    "sqladmin.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "secretmanager.googleapis.com",
+    "cloudbuild.googleapis.com",
+    "compute.googleapis.com",
+    "vpcaccess.googleapis.com",
+  ])
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# ── Artifact Registry (imágenes Docker) ──
+resource "google_artifact_registry_repository" "docker" {
+  location      = var.region
+  repository_id = "ppthr"
+  format        = "DOCKER"
+  depends_on    = [google_project_service.apis]
+}
+
+# ═════════════════════════════════════════════════════════════════════════════
+# OPCIÓN A — Postgres autogestionado en una VM e2-micro  (db_engine = "vm")
+#   La más barata. Tú te haces cargo de backups/parches. Cloud Run llega a la VM
+#   por IP privada vía Direct VPC egress; Postgres NO queda expuesto a internet.
+# ═════════════════════════════════════════════════════════════════════════════
+resource "google_compute_network" "vpc" {
+  count                   = local.is_vm ? 1 : 0
+  name                    = "ppthr-vpc"
+  auto_create_subnetworks = false
+  depends_on              = [google_project_service.apis]
+}
+
+resource "google_compute_subnetwork" "subnet" {
+  count                    = local.is_vm ? 1 : 0
+  name                     = "ppthr-subnet"
+  region                   = var.region
+  network                  = google_compute_network.vpc[0].id
+  ip_cidr_range            = local.subnet_cidr
+  private_ip_google_access = true
+}
+
+# Postgres (5432) solo desde la subred (ahí caen Cloud Run vía Direct VPC egress
+# y la propia VM). SSH solo por IAP.
+resource "google_compute_firewall" "pg" {
+  count     = local.is_vm ? 1 : 0
+  name      = "ppthr-allow-pg"
+  network   = google_compute_network.vpc[0].id
+  direction = "INGRESS"
+  allow {
+    protocol = "tcp"
+    ports    = ["5432"]
+  }
+  source_ranges = [local.subnet_cidr]
+  target_tags   = ["postgres"]
+}
+
+resource "google_compute_firewall" "ssh_iap" {
+  count     = local.is_vm ? 1 : 0
+  name      = "ppthr-allow-ssh-iap"
+  network   = google_compute_network.vpc[0].id
+  direction = "INGRESS"
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+  source_ranges = ["35.235.240.0/20"] # rango de Identity-Aware Proxy
+  target_tags   = ["postgres"]
+}
+
+resource "google_compute_instance" "pg_vm" {
+  count        = local.is_vm ? 1 : 0
+  name         = "ppthr-pg"
+  machine_type = var.vm_machine_type
+  zone         = "${var.region}-a"
+  tags         = ["postgres"]
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-12"
+      size  = 10
+      type  = "pd-standard" # HDD, lo más barato
+    }
+  }
+
+  network_interface {
+    subnetwork = google_compute_subnetwork.subnet[0].id
+    # IP externa efímera solo para que apt pueda instalar Postgres. El firewall
+    # NO abre 5432 a internet, así que la BD sigue privada.
+    access_config {}
+  }
+
+  metadata_startup_script = <<-EOT
+    #!/bin/bash
+    set -e
+    apt-get update
+    apt-get install -y postgresql
+    PGVER=$(ls /etc/postgresql)
+    sudo -u postgres psql -c "CREATE USER ${var.db_user} WITH PASSWORD '${var.db_password}';"
+    sudo -u postgres psql -c "CREATE DATABASE ${var.db_name} OWNER ${var.db_user};"
+    echo "listen_addresses='*'" >> /etc/postgresql/$PGVER/main/postgresql.conf
+    echo "host ${var.db_name} ${var.db_user} ${local.subnet_cidr} md5" >> /etc/postgresql/$PGVER/main/pg_hba.conf
+    systemctl restart postgresql
+  EOT
+
+  depends_on = [google_project_service.apis]
+}
+
+# ═════════════════════════════════════════════════════════════════════════════
+# OPCIÓN B/C — Cloud SQL gestionado  (db_engine = "cloudsql")
+#   B = mínima (db-f1-micro, HDD, PITR off) · C = robusta (SSD/PITR/HA por vars).
+# ═════════════════════════════════════════════════════════════════════════════
+resource "google_sql_database_instance" "pg" {
+  count            = local.is_cloudsql ? 1 : 0
+  name             = "ppthr-pg"
+  database_version = "POSTGRES_16"
+  region           = var.region
+  depends_on       = [google_project_service.apis]
+
+  settings {
+    tier              = var.db_tier
+    availability_type = "ZONAL"
+    disk_size         = 10
+    disk_type         = var.db_disk_type
+    disk_autoresize   = true
+
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = var.db_pitr
+      start_time                     = "07:00"
+    }
+    ip_configuration {
+      ipv4_enabled = true
+    }
+  }
+  deletion_protection = true
+}
+
+resource "google_sql_database" "db" {
+  count    = local.is_cloudsql ? 1 : 0
+  name     = var.db_name
+  instance = google_sql_database_instance.pg[0].name
+}
+
+resource "google_sql_user" "app" {
+  count    = local.is_cloudsql ? 1 : 0
+  name     = var.db_user
+  instance = google_sql_database_instance.pg[0].name
+  password = var.db_password
+}
+
+# ── DATABASE_URL según el motor elegido ──
+locals {
+  # one(...[*]...) devuelve el único elemento o null si el recurso tiene count 0,
+  # evitando el error de índice de la rama no usada.
+  cloudsql_conn = one(google_sql_database_instance.pg[*].connection_name)
+  vm_ip         = one(google_compute_instance.pg_vm[*].network_interface[0].network_ip)
+
+  database_url = local.is_cloudsql ? (
+    "postgresql://${var.db_user}:${var.db_password}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
+    ) : (
+    "postgresql://${var.db_user}:${var.db_password}@${local.vm_ip}:5432/${var.db_name}?sslmode=disable"
+  )
+
+  secrets = {
+    DATABASE_URL   = local.database_url
+    JWT_SECRET     = var.jwt_secret
+    CLAUDE_API_KEY = var.claude_api_key
+    SMTP_PASS      = var.smtp_pass
+  }
+}
+
+# ── Secret Manager ──
+resource "google_secret_manager_secret" "s" {
+  for_each  = local.secrets
+  secret_id = each.key
+  replication {
+    user_managed {
+      replicas { location = var.region }
+    }
+  }
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_secret_manager_secret_version" "sv" {
+  for_each    = local.secrets
+  secret      = google_secret_manager_secret.s[each.key].id
+  secret_data = each.value
+}
+
+# ── Service accounts (mínimo privilegio) ──
+resource "google_service_account" "backend" {
+  account_id   = "ppthr-backend"
+  display_name = "PPT HR Backend (Cloud Run)"
+}
+
+resource "google_service_account" "frontend" {
+  account_id   = "ppthr-frontend"
+  display_name = "PPT HR Frontend (Cloud Run)"
+}
+
+resource "google_secret_manager_secret_iam_member" "backend_access" {
+  for_each  = google_secret_manager_secret.s
+  secret_id = each.value.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.backend.email}"
+}
+
+# Solo el path Cloud SQL necesita el rol de cliente SQL.
+resource "google_project_iam_member" "backend_sql" {
+  count   = local.is_cloudsql ? 1 : 0
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.backend.email}"
+}
+
+# ── Cloud Run: backend ──
+resource "google_cloud_run_v2_service" "backend" {
+  name     = "ppthr-backend"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account                  = google_service_account.backend.email
+    max_instance_request_concurrency = 80
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 4
+    }
+
+    # VM: salir a la VPC por IP privada (Direct VPC egress).
+    dynamic "vpc_access" {
+      for_each = local.is_vm ? [1] : []
+      content {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = google_compute_network.vpc[0].id
+          subnetwork = google_compute_subnetwork.subnet[0].id
+        }
+      }
+    }
+
+    # Cloud SQL: montar el socket.
+    dynamic "volumes" {
+      for_each = local.is_cloudsql ? [1] : []
+      content {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.pg[0].connection_name]
+        }
+      }
+    }
+
+    containers {
+      image = var.backend_image
+      ports { container_port = 8080 }
+
+      resources {
+        limits = { cpu = "1", memory = "512Mi" }
+      }
+
+      dynamic "volume_mounts" {
+        for_each = local.is_cloudsql ? [1] : []
+        content {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
+      }
+
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "CORS_ORIGIN"
+        value = var.domain_frontend != "" ? "https://${var.domain_frontend}" : ""
+      }
+      env {
+        name  = "FRONTEND_URL"
+        value = var.domain_frontend != "" ? "https://${var.domain_frontend}" : ""
+      }
+      env {
+        name  = "ADMIN_EMAIL"
+        value = var.admin_email
+      }
+      env {
+        name  = "SMTP_HOST"
+        value = var.smtp_host
+      }
+      env {
+        name  = "SMTP_PORT"
+        value = var.smtp_port
+      }
+      env {
+        name  = "SMTP_USER"
+        value = var.smtp_user
+      }
+      dynamic "env" {
+        for_each = local.secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.s[env.key].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image, client, client_version]
+  }
+  depends_on = [google_project_service.apis]
+}
+
+# ── Cloud Run: frontend ──
+resource "google_cloud_run_v2_service" "frontend" {
+  name     = "ppthr-frontend"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.frontend.email
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 4
+    }
+    containers {
+      image = var.frontend_image
+      ports { container_port = 8080 }
+      resources {
+        limits = { cpu = "1", memory = "512Mi" }
+      }
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image, client, client_version]
+  }
+  depends_on = [google_project_service.apis]
+}
+
+# ── Acceso público (la app y la API las consume el navegador) ──
+resource "google_cloud_run_v2_service_iam_member" "backend_public" {
+  name     = google_cloud_run_v2_service.backend.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "frontend_public" {
+  name     = google_cloud_run_v2_service.frontend.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# ── Mapeo de dominios (SSL gestionado gratis). Requiere DNS ya apuntando. ──
+resource "google_cloud_run_domain_mapping" "backend" {
+  count    = var.domain_backend != "" ? 1 : 0
+  name     = var.domain_backend
+  location = var.region
+  metadata { namespace = var.project_id }
+  spec { route_name = google_cloud_run_v2_service.backend.name }
+}
+
+resource "google_cloud_run_domain_mapping" "frontend" {
+  count    = var.domain_frontend != "" ? 1 : 0
+  name     = var.domain_frontend
+  location = var.region
+  metadata { namespace = var.project_id }
+  spec { route_name = google_cloud_run_v2_service.frontend.name }
+}

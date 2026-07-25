@@ -1,0 +1,30 @@
+# Copia a terraform.tfvars y rellena. NUNCA lo subas a git (está en .gitignore).
+
+project_id = "ppthr-prod"
+region     = "southamerica-west1"
+
+# Base de datos — motor: "vm" = e2-micro autogestionada (MÁS BARATO, MVP)
+#                          "cloudsql" = gestionado por Google
+db_engine   = "vm"
+db_password = "PON-UNA-CLAVE-FUERTE"
+
+# Solo si db_engine = "vm":
+vm_machine_type = "e2-micro"
+
+# Solo si db_engine = "cloudsql":
+# db_tier      = "db-f1-micro"  # tier mínimo
+# db_disk_type = "PD_HDD"       # HDD (barato); "PD_SSD" si quieres más velocidad
+# db_pitr      = false          # true = recuperación punto-en-tiempo (más caro)
+
+# Secretos de la app
+jwt_secret     = "GENERA-UN-SECRETO-LARGO"
+claude_api_key = "sk-ant-..."
+
+# Correo (Google Workspace de ppthr.cl)
+smtp_user   = "contacto@ppthr.cl"
+smtp_pass   = "app-password-de-gmail"
+admin_email = "contacto@ppthr.cl"
+
+# Dominios (deja "" hasta tener el DNS listo)
+domain_frontend = "app.ppthr.cl"
+domain_backend  = "api.ppthr.cl"
