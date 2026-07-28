@@ -4,9 +4,13 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Pregunta, RespuestaDiagnostico } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { InformesService } from '../informes/informes.service';
+import {
+  InformesService,
+  type ArchivoInforme,
+} from '../informes/informes.service';
 import { CorreosService } from '../correos/correos.service';
 import { PreguntasService } from '../preguntas/preguntas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
@@ -20,6 +24,7 @@ export class EncuestasService {
     private readonly informesService: InformesService,
     private readonly correosService: CorreosService,
     private readonly preguntasService: PreguntasService,
+    private readonly configService: ConfigService,
   ) {}
 
   async iniciar(empresaId: number) {
@@ -390,11 +395,55 @@ export class EncuestasService {
       );
     }
 
+    // Renderiza el PDF (si el informe se generó) para adjuntarlo al correo. Si
+    // falla o no existe, el correo sale igual sin adjunto (best-effort).
+    let adjunto:
+      { filename: string; content: Buffer; contentType: string } | undefined;
+    try {
+      const archivo =
+        await this.informesService.renderizarEjecutivoPorDiagnostico(
+          diagnosticoActualizado.id,
+        );
+      if (archivo) {
+        adjunto = {
+          filename: archivo.filename,
+          content: archivo.buffer,
+          contentType: archivo.contentType,
+        };
+      }
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo renderizar el Informe Ejecutivo del diagnóstico ${diagnosticoActualizado.id} para el correo: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+
+    const frontendUrl =
+      this.configService.get<string>('app.frontendUrl') ??
+      'http://localhost:3000';
     await this.correosService.avisoEncuestaCompletada(
       diagnosticoActualizado.empresa.correo,
       diagnosticoActualizado.empresa.razonSocial,
+      adjunto,
+      `${frontendUrl}/resultados/${token}`,
     );
 
     return diagnosticoActualizado;
+  }
+
+  // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token del
+  // diagnóstico (igual que el resto de /encuestas/:token/*). La usa el botón de
+  // descarga en la página de Resultados. El Ejecutivo es gratuito.
+  async descargarEjecutivoPublico(token: string): Promise<ArchivoInforme> {
+    const diagnostico = await this.getDiagnosticoPorToken(token);
+    const archivo =
+      await this.informesService.renderizarEjecutivoPorDiagnostico(
+        diagnostico.id,
+      );
+    if (!archivo) {
+      throw new NotFoundException(
+        'El Informe Ejecutivo todavía no está disponible.',
+      );
+    }
+    return archivo;
   }
 }

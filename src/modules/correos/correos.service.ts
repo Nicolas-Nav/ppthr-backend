@@ -40,6 +40,7 @@ export class CorreosService {
     subject: string;
     text: string;
     html: string;
+    attachments?: { filename: string; content: Buffer; contentType: string }[];
   }): Promise<void> {
     try {
       await this.transporter.sendMail({
@@ -198,20 +199,31 @@ export class CorreosService {
   async avisoEncuestaCompletada(
     correoCliente: string,
     empresaNombre: string,
+    adjunto?: { filename: string; content: Buffer; contentType: string },
+    urlResultados?: string,
   ): Promise<void> {
     const titulo = 'Tu diagnóstico está completo';
+    const conInforme = !!adjunto;
     await this.enviar({
       to: correoCliente,
       subject: 'Tu Informe Ejecutivo de PPT HR está listo',
-      text: `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo llegará pronto a este correo.`,
+      text: conInforme
+        ? `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Adjunto a este correo está tu Informe Ejecutivo en PDF.`
+        : `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo llegará pronto a este correo.`,
       html: this.plantilla({
         titulo,
         preheader: 'Completaste tu diagnóstico de madurez en RR.HH.',
         parrafos: [
           `Hola <strong>${empresaNombre}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
-          'Nuestro equipo está preparando tu <strong>Informe Ejecutivo</strong> y te lo enviaremos a este mismo correo en las próximas horas. No tienes que hacer nada más.',
+          conInforme
+            ? 'Adjunto a este correo encontrarás tu <strong>Informe Ejecutivo</strong> en PDF. También puedes verlo y descargarlo en tu página de resultados.'
+            : 'Nuestro equipo está preparando tu <strong>Informe Ejecutivo</strong> y te lo enviaremos a este mismo correo en las próximas horas. Mientras tanto, puedes ver tu diagnóstico completo en tu página de resultados.',
         ],
+        cta: urlResultados
+          ? { texto: 'Ir a mis resultados', url: urlResultados }
+          : undefined,
       }),
+      attachments: adjunto ? [adjunto] : undefined,
     });
   }
 
@@ -232,7 +244,8 @@ export class CorreosService {
       text: `Hola ${empresaNombre}, este es tu link para continuar tu diagnóstico donde lo dejaste:\n${link}\n\nGuárdalo, lo puedes usar cuando quieras.`,
       html: this.plantilla({
         titulo,
-        preheader: 'Guarda este link para retomar tu diagnóstico donde lo dejaste.',
+        preheader:
+          'Guarda este link para retomar tu diagnóstico donde lo dejaste.',
         parrafos: [
           `Hola <strong>${empresaNombre}</strong>, empezaste tu Diagnóstico de Madurez en RR.HH.`,
           'Puedes retomarlo donde lo dejaste con el botón de abajo. <strong>Guarda este correo</strong>: es tu única forma de volver a tu diagnóstico.',
