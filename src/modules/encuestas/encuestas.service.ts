@@ -28,8 +28,11 @@ export class EncuestasService {
   ) {}
 
   async iniciar(empresaId: number) {
+    // El diagnóstico nace INICIADO (la encuesta ya empezó): así los reportes de
+    // abandono y conversión distinguen "iniciados" de "completados". Pasa a
+    // COMPLETADO en finalizar(). (FORMULARIO quedó en desuso.)
     const diagnostico = await this.prisma.diagnostico.create({
-      data: { empresaId },
+      data: { empresaId, estado: 'INICIADO' },
       include: { empresa: true },
     });
 
@@ -373,6 +376,7 @@ export class EncuestasService {
       where: { id: diagnostico.id },
       data: {
         estado: 'COMPLETADO',
+        completadoEn: new Date(),
         madurezGlobalPct,
         nivelGlobal: this.calcularNivel(madurezGlobalPct),
       },

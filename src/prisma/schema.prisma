@@ -123,6 +123,7 @@ model Diagnostico {
   nivelGlobal        Int?
   tokenContinuacion  String            @unique @default(uuid())
   createdAt          DateTime          @default(now())
+  completadoEn       DateTime? // se setea al finalizar; mide el tiempo de completar
 
   respuestas          RespuestaDiagnostico[]
   dimensionResultados DimensionResultado[]
