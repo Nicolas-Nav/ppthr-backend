@@ -67,7 +67,7 @@ runbook completo con arquitectura, pasos y **costos (3 versiones de precio)**.
 
 ```
 src/
-  modules/        lógica de negocio (empresas, clientes-suite, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos, solicitudes, reportes, eventos)
+  modules/        lógica de negocio (empresas, clientes-suite, encuestas, preguntas, informes, marco-estrategico, claude, auth, usuarios, correos, solicitudes, reportes, eventos, catalogos)
   common/         guards, interceptors, filters y decorators compartidos
   config/         configuración de app y base de datos
   prisma/         schema.prisma + cliente de Prisma
@@ -95,6 +95,10 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 ## Empresa (CRUD)
 
 `POST /empresas` es público (formulario de captación). El resto es solo ADMIN: `GET /empresas` (listado), `GET /empresas/:id` (detalle con diagnósticos/solicitudes/clienteSuite), `PATCH /empresas/:id` (actualización parcial) y `DELETE /empresas/:id`. El `DELETE` arrastra en transacción los diagnósticos de la empresa (con sus respuestas, resultados e informes) y sus solicitudes — pero **se bloquea con 400 si la empresa ya se convirtió en `ClienteSuite`** (un cliente que contrató no se borra por esta vía).
+
+### Catálogos (sector / área de servicio / industria)
+
+El formulario de empresa usa selects con opción **"Otro"** para sector, área de servicio e industria. Al crear la empresa, `CatalogosService.resolver()` (módulo `catalogos`) resuelve cada valor: si coincide (ignorando mayúsculas) con una opción fija conocida devuelve la canónica; si es un valor nuevo escrito en "Otro" lo **normaliza** (primera letra mayúscula, resto minúscula). El valor queda **solo en esa empresa** (lo ve el admin en su panel y la propia empresa), **no** se agrega a un catálogo compartido ni aparece como opción a otras. El `rubro` es texto libre. (No hay tabla ni endpoint público: las listas fijas viven en `catalogos.datos.ts`.)
 
 ## Empresa → ClienteSuite
 
@@ -133,9 +137,11 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 
 - `avisoFormularioCompletado` — al administrador (`ADMIN_EMAIL`), cuando se registra una empresa nueva.
 - `avisoLinkContinuacion` — al cliente, al iniciar un diagnóstico (`POST /encuestas/iniciar`). Es la única forma de retomar la encuesta si se pierde el token — no hay endpoint de "recuperar por RUT/correo".
-- `avisoEncuestaCompletada` — al cliente, cuando termina el diagnóstico.
+- `avisoEncuestaCompletada` — al cliente, cuando termina el diagnóstico. Lleva el **Informe Ejecutivo en PDF adjunto** (si se pudo generar/renderizar) y un botón **"Ir a mis resultados"** (`FRONTEND_URL/resultados/:token`). Si el informe no está (ej. Claude sin saldo), el correo sale igual sin adjunto y con el texto de "llegará pronto".
 
-`EncuestasService.finalizar()` tiene el mismo criterio con la generación del Informe Ejecutivo: si Claude falla (ej. sin `CLAUDE_API_KEY` real todavía), el diagnóstico igual queda `COMPLETADO` con su puntaje — el informe se puede generar después desde `/informes`.
+`EncuestasService.finalizar()`: marca el diagnóstico `COMPLETADO`, estampa `completadoEn` (para medir el tiempo del diagnóstico), genera el Informe Ejecutivo (best-effort: si Claude falla, igual queda `COMPLETADO` con su puntaje) y manda el correo con el PDF adjunto. Estado del diagnóstico: nace **`INICIADO`** en `POST /encuestas/iniciar` y pasa a `COMPLETADO` al finalizar (`FORMULARIO` quedó en desuso).
+
+El Informe Ejecutivo también se descarga desde la página de Resultados (sin login) vía **`GET /encuestas/:token/informe-ejecutivo`** (PDF), autorizado por el token del diagnóstico; el Ejecutivo es gratuito.
 
 ## Auth y permisos
 
