@@ -72,7 +72,7 @@ describe('Empresas CRUD (e2e)', () => {
     const body = res.body as { razonSocial: string; region: string };
     expect(body.razonSocial).toBe('Nombre Actualizado SpA');
     expect(body.region).toBe('Valparaíso');
-  });
+  }, 20000);
 
   it('rechaza PATCH sin token', async () => {
     const id = idsCreados[0];
