@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { EncuestasService } from './encuestas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
@@ -39,5 +47,19 @@ export class EncuestasController {
   @Post(':token/finalizar')
   finalizar(@Param('token') token: string) {
     return this.encuestasService.finalizar(token);
+  }
+
+  // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token (la
+  // usa el botón en la página de Resultados). El Ejecutivo es gratuito.
+  @Get(':token/informe-ejecutivo')
+  async descargarEjecutivo(
+    @Param('token') token: string,
+  ): Promise<StreamableFile> {
+    const archivo =
+      await this.encuestasService.descargarEjecutivoPublico(token);
+    return new StreamableFile(archivo.buffer, {
+      type: archivo.contentType,
+      disposition: `attachment; filename="${archivo.filename}"`,
+    });
   }
 }

@@ -195,6 +195,47 @@ export class InformesService {
     }
   }
 
+  // Renderiza el Informe Ejecutivo (PDF) de un diagnóstico SIN control de
+  // acceso por usuario: el Ejecutivo es gratuito y se activa solo. Lo usan el
+  // envío por correo al finalizar y la descarga pública desde Resultados (que
+  // se autorizan por el token del diagnóstico, no por JWT). Devuelve null si
+  // aún no existe el informe (p. ej. si Claude falló al generarlo).
+  async renderizarEjecutivoPorDiagnostico(
+    diagnosticoId: number,
+  ): Promise<ArchivoInforme | null> {
+    const informe = await this.prisma.informeGenerado.findFirst({
+      where: { diagnosticoId, tipo: 'EJECUTIVO' },
+      orderBy: { fechaGeneracion: 'desc' },
+      include: { diagnostico: { include: { empresa: true } } },
+    });
+    if (!informe) return null;
+
+    const empresa = {
+      razonSocial: informe.diagnostico.empresa.razonSocial,
+      tamano: informe.diagnostico.empresa.tamano,
+      sector: informe.diagnostico.empresa.sector,
+      rubro: informe.diagnostico.empresa.rubro,
+    };
+    const nombreArchivo = informe.diagnostico.empresa.razonSocial
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const datos = await this.construirDatosDeterministas(
+      informe.diagnosticoId,
+      informe.diagnostico.empresa.nTrabajadores,
+    );
+    const buffer = await renderPdf(
+      informe.contenidoJson as unknown as EjecutivoContenido,
+      empresa,
+      datos,
+      informe.fechaGeneracion,
+    );
+    return {
+      buffer,
+      filename: `Informe_Ejecutivo_${nombreArchivo}.pdf`,
+      contentType: 'application/pdf',
+    };
+  }
+
   // Arma el payload que se le manda a Claude (perfil, madurez, brechas, fortalezas)
   // según el formato descrito en "Prompts_Generacion_Tres_Informes.docx", sección 1.1.
   // Vive acá (y no en EncuestasService) para que Informes no dependa de Encuestas
