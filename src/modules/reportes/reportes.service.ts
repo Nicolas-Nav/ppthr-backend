@@ -253,8 +253,8 @@ export class ReportesService {
         _sum: { montoUf: true },
       }),
       this.prisma.diagnostico.findMany({
-        where: { estado: 'COMPLETADO' },
-        select: { createdAt: true, fecha: true },
+        where: { estado: 'COMPLETADO', completadoEn: { not: null } },
+        select: { createdAt: true, completadoEn: true },
       }),
       this.prisma.empresa.findMany({
         where: { diagnosticos: { some: { estado: 'COMPLETADO' } } },
@@ -358,12 +358,18 @@ export class ReportesService {
     // MRR (Acompañamiento activo) y su proyección anual.
     const mrrUf = mrrAgg._sum.montoUf != null ? Number(mrrAgg._sum.montoUf) : 0;
 
-    // G. Tiempo promedio en completar el diagnóstico (minutos).
+    // G. Tiempo promedio en completar el diagnóstico (minutos): desde createdAt
+    // (inicio) hasta completadoEn (fin). Solo cuenta diagnósticos con
+    // completadoEn (los completados antes de agregar ese campo no lo tienen).
     const tiempoPromedioMin =
       tiempos.length > 0
         ? Math.round(
             tiempos.reduce(
-              (s, t) => s + (t.fecha.getTime() - t.createdAt.getTime()) / 60000,
+              (s, t) =>
+                s +
+                ((t.completadoEn?.getTime() ?? t.createdAt.getTime()) -
+                  t.createdAt.getTime()) /
+                  60000,
               0,
             ) / tiempos.length,
           )
@@ -453,6 +459,11 @@ export class ReportesService {
             ? Math.round((empresasConServicio / empresasConCompletado) * 100)
             : null,
         solicitudes: totalSolicitudes,
+        // Conteos a nivel EMPRESA para el embudo comercial (anidados: todos son
+        // subconjuntos de la cartera). "solicitudes" es a nivel registro y no
+        // sirve para el embudo (una empresa puede tener varias).
+        empresasConCompletado,
+        empresasConServicio,
         ingresosUf:
           ingresos._sum.montoUf != null ? Number(ingresos._sum.montoUf) : 0,
         // MRR = Acompañamiento activo (recurrente); ARR = proyección a 12 meses.
