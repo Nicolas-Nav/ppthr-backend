@@ -7,6 +7,8 @@ export interface JwtPayload {
   sub: number;
   rol: 'ADMIN' | 'EMPRESA';
   clienteSuiteId: number | null;
+  nombre: string;
+  correo: string;
 }
 
 @Injectable()

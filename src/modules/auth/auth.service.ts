@@ -32,6 +32,8 @@ export class AuthService {
       sub: usuario.id,
       rol: usuario.rol,
       clienteSuiteId: usuario.clienteSuiteId,
+      nombre: usuario.nombre,
+      correo: usuario.correo,
     };
     return { accessToken: this.jwtService.sign(payload) };
   }
