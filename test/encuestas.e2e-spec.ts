@@ -154,13 +154,13 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(empresaId).toBeDefined();
   });
 
-  it('inicia un diagnóstico en estado FORMULARIO', async () => {
+  it('inicia un diagnóstico en estado INICIADO', async () => {
     const res = await request(app.getHttpServer())
       .post(`/encuestas/iniciar?empresaId=${empresaId}`)
       .expect(201);
     const body = res.body as { tokenContinuacion: string; estado: string };
     token = body.tokenContinuacion;
-    expect(body.estado).toBe('FORMULARIO');
+    expect(body.estado).toBe('INICIADO');
   });
 
   it('el progreso trae las preguntas visibles del banco, ninguna respondida', async () => {
