@@ -18,6 +18,7 @@ import { ClientesSuiteModule } from './modules/clientes-suite/clientes-suite.mod
 import { SolicitudesModule } from './modules/solicitudes/solicitudes.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
 import { EventosModule } from './modules/eventos/eventos.module';
+import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 
@@ -42,6 +43,7 @@ import databaseConfig from './config/database.config';
     SolicitudesModule,
     ReportesModule,
     EventosModule,
+    CatalogosModule,
   ],
   providers: [
     AuditoriaService,

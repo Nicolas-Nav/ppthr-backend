@@ -6,6 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CorreosService } from '../correos/correos.service';
+import { CatalogosService } from '../catalogos/catalogos.service';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
@@ -15,13 +16,34 @@ export class EmpresasService {
     private readonly prisma: PrismaService,
     private readonly correosService: CorreosService,
     private readonly configService: ConfigService,
+    private readonly catalogosService: CatalogosService,
   ) {}
 
   async create(dto: CreateEmpresaDto) {
+    // Resuelve sector/área/industria: si coincide con una opción fija usa la
+    // canónica; si es un valor nuevo escrito en "Otro" lo normaliza (primera
+    // letra mayúscula, resto minúscula). Queda solo en la Empresa, no se
+    // comparte con otras. El rubro es texto libre y se guarda tal cual.
+    const sector = this.catalogosService.resolver('SECTOR', dto.sector);
+    const areaServicio = this.catalogosService.resolver(
+      'AREA_SERVICIO',
+      dto.areaServicio,
+    );
+    const industriaCliente = this.catalogosService.resolver(
+      'INDUSTRIA',
+      dto.industriaCliente,
+    );
+
     // La fecha del consentimiento la pone el servidor (no se confía en el
     // cliente): es el respaldo con hora real de cuándo se aceptó la política.
     const empresa = await this.prisma.empresa.create({
-      data: { ...dto, fechaConsentimiento: new Date() },
+      data: {
+        ...dto,
+        sector,
+        areaServicio: areaServicio || null,
+        industriaCliente: industriaCliente || null,
+        fechaConsentimiento: new Date(),
+      },
     });
 
     const adminEmail = this.configService.get<string>('app.adminEmail');
