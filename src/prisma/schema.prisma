@@ -286,7 +286,8 @@ model MarcoEstrategico {
 
   // Puente Estrategia -> Personas: por cada objetivo, qué capacidades se
   // necesitan y a qué módulo de RR.HH. alimentan, más la propuesta de valor
-  // al empleado (EVP). Forma: { map: { [objetivo]: { cap, areas[] } }, evp }
+  // al empleado (EVP). Forma: { map: { [objetivo]: { caps[], areas[] } }, evp }
+  // (los Marcos antiguos traen `cap` string; el frontend lo normaliza al cargar)
   puenteRrhh      Json?
 
   ultimaEdicion   DateTime     @default(now())

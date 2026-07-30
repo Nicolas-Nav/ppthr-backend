@@ -41,7 +41,7 @@ export class ActualizarMarcoEstrategicoDto {
   @IsOptional()
   seguimiento?: unknown;
 
-  // { map: { [objetivo]: { cap: string, areas: string[] } }, evp: string }
+  // { map: { [objetivo]: { caps: string[], areas: string[] } }, evp: string }
   @IsOptional()
   puenteRrhh?: unknown;
 }
