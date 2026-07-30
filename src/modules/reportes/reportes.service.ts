@@ -359,17 +359,16 @@ export class ReportesService {
     const mrrUf = mrrAgg._sum.montoUf != null ? Number(mrrAgg._sum.montoUf) : 0;
 
     // G. Tiempo promedio en completar el diagnóstico (minutos): desde createdAt
-    // (inicio) hasta completadoEn (fin). Solo cuenta diagnósticos con
-    // completadoEn (los completados antes de agregar ese campo no lo tienen).
+    // (inicio) hasta completadoEn (fin). El query solo trae diagnósticos
+    // TERMINADOS (estado COMPLETADO y con completadoEn), así que el promedio
+    // nunca incluye encuestas a medio llenar. El front lo muestra en min/h/días.
     const tiempoPromedioMin =
       tiempos.length > 0
         ? Math.round(
             tiempos.reduce(
               (s, t) =>
                 s +
-                ((t.completadoEn?.getTime() ?? t.createdAt.getTime()) -
-                  t.createdAt.getTime()) /
-                  60000,
+                (t.completadoEn!.getTime() - t.createdAt.getTime()) / 60000,
               0,
             ) / tiempos.length,
           )
