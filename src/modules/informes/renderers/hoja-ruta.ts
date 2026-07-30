@@ -332,7 +332,7 @@ export async function renderPptx(
   encabezado(
     s4,
     'Cómo leemos cada acción · SMART',
-    `Cada brecha de ${empresa.razonSocial} se plantea como un objetivo SMART —concreto y medible, no teórico.`,
+    `Cada brecha de ${empresa.razonSocial} se plantea como un objetivo SMART: concreto y medible, no teórico.`,
   );
   const ej = contenido.accionesPrioritarias[0];
   s4.addText(

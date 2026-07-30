@@ -52,7 +52,7 @@ export class ReportesService {
         // Los campos de groupBy (tamano, sector, rubro, region, tipoServicio)
         // son strings.
         const clave =
-          (f as unknown as Record<string, string | null>)[campo] ?? '—';
+          (f as unknown as Record<string, string | null>)[campo] ?? 'Sin dato';
         return { label: etiquetas?.[clave] ?? clave, n: f._count._all };
       })
       .sort((a, b) => b.n - a.n);
@@ -393,7 +393,7 @@ export class ReportesService {
         continue;
       }
       // La pregunta respondida más avanzada (mayor orden) marca dónde se detuvo.
-      let dim = '—';
+      let dim = 'Sin dato';
       let maxOrden = -1;
       for (const r of diag.respuestas) {
         const info = infoPorPregunta.get(r.preguntaId);

@@ -121,7 +121,7 @@ const HORIZONTES: [string, string, string][] = [
 ];
 
 const QUIENES_SOMOS =
-  'PPT HR Solutions ayuda a las pequeñas y medianas empresas chilenas a ordenar su gestión de personas: medimos su madurez en RR.HH., cuantificamos en pesos el riesgo de no cumplir y entregamos un plan concreto para cerrarlo. Combinamos experiencia de terreno en grandes operaciones con un método propio —el PPT HR 6R— y herramientas digitales.';
+  'PPT HR Solutions ayuda a las pequeñas y medianas empresas chilenas a ordenar su gestión de personas: medimos su madurez en RR.HH., cuantificamos en pesos el riesgo de no cumplir y entregamos un plan concreto para cerrarlo. Combinamos experiencia de terreno en grandes operaciones con un método propio (el PPT HR 6R) y herramientas digitales.';
 
 // Cierre de la sección (va después de la Formación, como en el entregable real).
 const QUIENES_SOMOS_CIERRE =
@@ -132,15 +132,15 @@ const BIO_PATRICIO =
   'Patricio Pinto Troncoso, fundador. Más de 20 años en Gestión de Personas, como Business Partner y líder de Gestión de Personas, HRBP, Jefe, Subgerente y Gerente, en industrias de alta dotación: consumo masivo, agroindustria, retail, servicios y logística. Perfil orientado a procesos, datos e indicadores, con experiencia liderando transformaciones organizacionales, negociación colectiva y modelos de People Analytics. Actualmente cursa el Magíster en Dirección de Personas de la Universidad de los Andes.';
 
 const FORMACION_PATRICIO: string[] = [
-  'Magíster en Dirección de Personas — Universidad de los Andes (en curso).',
-  'Diplomado en Gestión para Profesionales — Universidad de Chile.',
-  'Ingeniero en Administración de Empresas, mención Recursos Humanos — INACAP.',
+  'Magíster en Dirección de Personas, Universidad de los Andes (en curso).',
+  'Diplomado en Gestión para Profesionales, Universidad de Chile.',
+  'Ingeniero en Administración de Empresas, mención Recursos Humanos, INACAP.',
 ];
 
 // Contexto de mercado (referencial): boilerplate fijo, no depende del diagnóstico
 // ni de la IA (tomado del entregable real). Se muestra en la sección Hoja de ruta.
 const CONTEXTO_MERCADO: string[] = [
-  'EY Work Reimagined 2025: 88% de las organizaciones ya usa IA, pero solo 28% logra un impacto transformador. Lo que separa a unas de otras es el orden interno —procesos y datos confiables— antes de la tecnología.',
+  'EY Work Reimagined 2025: 88% de las organizaciones ya usa IA, pero solo 28% logra un impacto transformador. Lo que separa a unas de otras es el orden interno (procesos y datos confiables) antes de la tecnología.',
   'Deloitte: la analítica de personas y la gobernanza de datos (Ley 21.719) ya son estándar. Empezar por unos pocos KPIs simples, como propone este plan, es el primer paso realista.',
 ];
 
@@ -190,9 +190,9 @@ const COLOR_PRIORIDAD_FICHA: Record<PrioridadFicha, string> = {
   MEJORA: AMBER,
 };
 const GRUPO_PRIORIDAD: Record<PrioridadFicha, string> = {
-  CRITICO: 'CRÍTICO — Cerrar este mes (riesgo de multa)',
-  IMPORTANTE: 'IMPORTANTE — Próximos 3 meses (fundamentos)',
-  MEJORA: 'MEJORA — 6 a 12 meses (medir y consolidar)',
+  CRITICO: 'CRÍTICO: Cerrar este mes (riesgo de multa)',
+  IMPORTANTE: 'IMPORTANTE: Próximos 3 meses (fundamentos)',
+  MEJORA: 'MEJORA: 6 a 12 meses (medir y consolidar)',
 };
 
 export async function renderPdf(
@@ -445,7 +445,7 @@ export async function renderPdf(
   // ---------------- 2. Método 6R ----------------
   seccion(2, 'Cómo trabajamos: nuestro método');
   parrafo(
-    'Antes de los resultados, en simple: es nuestro método propio —el PPT HR 6R, del diagnóstico a la acción medible—, seis etapas.',
+    'Antes de los resultados, en simple: es nuestro método propio (el PPT HR 6R, del diagnóstico a la acción medible), seis etapas.',
     { size: 10.5 },
   );
   const etiquetaGrupo = (texto: string) => {
@@ -672,12 +672,12 @@ export async function renderPdf(
   const prioridades: string[] = [];
   if (datos.nLegalesAbiertas > 0) {
     prioridades.push(
-      `Cerrar los ${datos.nLegalesAbiertas} incumplimientos legales — es lo único que expone a multa hoy.`,
+      `Cerrar los ${datos.nLegalesAbiertas} incumplimientos legales: es lo único que expone a multa hoy.`,
     );
   }
   for (const d of masBajas.slice(0, 3 - prioridades.length)) {
     prioridades.push(
-      `Ordenar «${d.dimension}» — hoy en ${d.porcentaje.toFixed(2)}%, de las áreas más bajas del diagnóstico.`,
+      `Ordenar «${d.dimension}»: hoy en ${d.porcentaje.toFixed(2)}%, de las áreas más bajas del diagnóstico.`,
     );
   }
   if (prioridades.length > 0) {
@@ -883,11 +883,11 @@ export async function renderPdf(
   // ---------------- 7. Estructura de RR.HH. ----------------
   seccion(6, 'La estructura de RR.HH. que necesita');
   parrafo(
-    'Una pregunta que toda empresa debería hacerse: ¿cuánta gente de RR.HH. necesito? El punto no es armar un gran departamento, sino que alguien sea claramente responsable de las personas —con tiempo protegido, criterio técnico y respaldo adecuado.',
+    'Una pregunta que toda empresa debería hacerse: ¿cuánta gente de RR.HH. necesito? El punto no es armar un gran departamento, sino que alguien sea claramente responsable de las personas, con tiempo protegido, criterio técnico y respaldo adecuado.',
     { size: 10.5 },
   );
   // Caja mint "El estándar" con el nº recomendado (fórmula).
-  const textoEstandar = `El estándar (SHRM y Bloomberg). En promedio hay entre 1,4 y 1,7 personas de RR.HH. por cada 100 trabajadores; en empresas pequeñas sube a 2–3 por cada 100. Para una dotación de ${datos.nTrabajadores} trabajadores, el estándar se traduce en cerca de ${datos.estructuraRecomendada} persona(s) dedicada(s) a la gestión de personas —que suele compartir funciones con administración o remuneraciones—, apoyada por especialistas externos.`;
+  const textoEstandar = `El estándar (SHRM y Bloomberg). En promedio hay entre 1,4 y 1,7 personas de RR.HH. por cada 100 trabajadores; en empresas pequeñas sube a 2 a 3 por cada 100. Para una dotación de ${datos.nTrabajadores} trabajadores, el estándar se traduce en cerca de ${datos.estructuraRecomendada} persona(s) dedicada(s) a la gestión de personas (que suele compartir funciones con administración o remuneraciones), apoyada por especialistas externos.`;
   saltoSiHaceFalta(80);
   const yEst = doc.y;
   const altoEst =
@@ -1245,7 +1245,7 @@ export async function renderPdf(
 
   // Caja "¿Cómo avanzamos?" (navy con contacto), como en el entregable real.
   doc.moveDown(0.6);
-  const txtComo = `PPT HR Solutions puede acompañar a ${empresa.razonSocial} a ejecutar este plan —desde cerrar lo urgente hasta instalar capacidades que perduren—, al ritmo y con el alcance que defina la empresa.`;
+  const txtComo = `PPT HR Solutions puede acompañar a ${empresa.razonSocial} a ejecutar este plan (desde cerrar lo urgente hasta instalar capacidades que perduren), al ritmo y con el alcance que defina la empresa.`;
   doc.font('Helvetica').fontSize(10);
   const altoTxtComo = doc.heightOfString(txtComo, { width: anchoUtil - 28 });
   const altoBoxComo = 52 + altoTxtComo;
