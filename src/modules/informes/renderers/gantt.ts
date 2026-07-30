@@ -83,7 +83,7 @@ export async function renderXlsx(
 
   g.mergeCells(1, 1, 1, NCOLS);
   const gt1 = g.getCell('A1');
-  gt1.value = `CARTA GANTT · Plan de acción — ${empresa.razonSocial}`;
+  gt1.value = `CARTA GANTT · Plan de acción · ${empresa.razonSocial}`;
   gt1.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 13 };
   gt1.fill = fill(navy);
   gt1.alignment = { vertical: 'middle', indent: 1 };
@@ -249,7 +249,7 @@ export async function renderXlsx(
 
   cm.mergeCells('B1:H1');
   const c1 = cm.getCell('B1');
-  c1.value = `CUADRO DE MANDO · Avance del Plan — ${empresa.razonSocial}`;
+  c1.value = `CUADRO DE MANDO · Avance del Plan · ${empresa.razonSocial}`;
   c1.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 13 };
   c1.fill = fill(navy);
   c1.alignment = { vertical: 'middle', indent: 1 };

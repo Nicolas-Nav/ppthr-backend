@@ -119,7 +119,7 @@ export class CorreosService {
   ): Promise<void> {
     if (!correoAdmin) {
       this.logger.warn(
-        'ADMIN_EMAIL no está configurado — se omite el aviso de nueva empresa.',
+        'ADMIN_EMAIL no está configurado: se omite el aviso de nueva empresa.',
       );
       return;
     }
@@ -149,7 +149,7 @@ export class CorreosService {
     const titulo = 'Activa tu cuenta en PPT HR Solutions';
     await this.enviar({
       to: correo,
-      subject: 'Activa tu cuenta — PPT HR Solutions',
+      subject: 'Activa tu cuenta · PPT HR Solutions',
       text: `Hola ${nombre}, activa la cuenta de ${empresaNombre} definiendo tu contraseña: ${url}`,
       html: this.plantilla({
         titulo,
@@ -174,7 +174,7 @@ export class CorreosService {
   ): Promise<void> {
     if (!correoAdmin) {
       this.logger.warn(
-        'ADMIN_EMAIL no está configurado — se omite el aviso de solicitud.',
+        'ADMIN_EMAIL no está configurado: se omite el aviso de solicitud.',
       );
       return;
     }
@@ -183,7 +183,7 @@ export class CorreosService {
     const titulo = 'Nueva solicitud de servicio';
     await this.enviar({
       to: correoAdmin,
-      subject: `Nueva solicitud: ${servicio} — ${empresaNombre}`,
+      subject: `Nueva solicitud: ${servicio} · ${empresaNombre}`,
       text: `${empresaNombre} solicitó ${servicio} (${montoUf} UF) desde sus resultados.`,
       html: this.plantilla({
         titulo,
@@ -240,7 +240,7 @@ export class CorreosService {
     const titulo = 'Continúa tu diagnóstico cuando quieras';
     await this.enviar({
       to: correoCliente,
-      subject: 'Continúa tu Diagnóstico de Madurez — PPT HR',
+      subject: 'Continúa tu Diagnóstico de Madurez · PPT HR',
       text: `Hola ${empresaNombre}, este es tu link para continuar tu diagnóstico donde lo dejaste:\n${link}\n\nGuárdalo, lo puedes usar cuando quieras.`,
       html: this.plantilla({
         titulo,
