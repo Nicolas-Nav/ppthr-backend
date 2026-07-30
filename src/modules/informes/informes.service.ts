@@ -25,6 +25,7 @@ import {
   estructuraRecomendada,
   type DatosDeterministas,
 } from './informes.datos';
+import { limpiarTextoPregunta } from '../../common/texto-pregunta';
 
 export interface ArchivoInforme {
   buffer: Buffer;
@@ -295,7 +296,7 @@ export class InformesService {
       .map((r) => ({
         dimension: r.dimension,
         subarea: r.pregunta.subarea,
-        pregunta: r.pregunta.texto,
+        pregunta: limpiarTextoPregunta(r.pregunta.texto),
       }));
 
     const fortalezas = respuestas
@@ -303,7 +304,7 @@ export class InformesService {
       .map((r) => ({
         dimension: r.dimension,
         subarea: r.pregunta.subarea,
-        pregunta: r.pregunta.texto,
+        pregunta: limpiarTextoPregunta(r.pregunta.texto),
       }));
 
     return {

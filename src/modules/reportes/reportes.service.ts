@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PreguntasService } from '../preguntas/preguntas.service';
 import { UTM_CLP, costoRotacionClp } from '../informes/informes.datos';
+import { limpiarTextoPregunta } from '../../common/texto-pregunta';
 
 export interface Conteo {
   label: string;
@@ -286,7 +287,9 @@ export class ReportesService {
         .map(([label, n]) => ({ label, n }))
         .sort((a, b) => b.n - a.n);
     };
-    const topBrechas = contar((b) => b.pregunta.texto).slice(0, 10);
+    const topBrechas = contar((b) =>
+      limpiarTextoPregunta(b.pregunta.texto),
+    ).slice(0, 10);
     const brechasPorDimension = contar((b) => b.pregunta.dimension);
     const brechasPorSector = contar((b) => b.diagnostico.empresa.sector);
     const brechasPorTamano = contar((b) => b.diagnostico.empresa.tamano);
