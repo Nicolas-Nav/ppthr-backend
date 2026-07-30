@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -73,6 +74,44 @@ export class InformesService {
       where: { id: informeId },
       data: { estado: 'ACTIVADO' },
     });
+  }
+
+  // Auto-servicio: un cliente EMPRESA genera su propio Informe Ejecutivo (gratis)
+  // si aún no existe — p. ej. cuando la generación automática al completar falló
+  // o el diagnóstico se completó antes de que existiera. Si ya está, lo devuelve.
+  // Valida que el diagnóstico sea del cliente y esté COMPLETADO.
+  async generarEjecutivoCliente(diagnosticoId: number, user: JwtPayload) {
+    const diagnostico = await this.prisma.diagnostico.findUnique({
+      where: { id: diagnosticoId },
+      include: { empresa: { include: { clienteSuite: true } } },
+    });
+    if (!diagnostico) throw new NotFoundException('Diagnóstico no encontrado');
+
+    if (
+      user.rol === 'EMPRESA' &&
+      diagnostico.empresa.clienteSuite?.id !== user.clienteSuiteId
+    ) {
+      throw new ForbiddenException('No tienes acceso a este recurso');
+    }
+    if (diagnostico.estado !== 'COMPLETADO') {
+      throw new BadRequestException(
+        'El diagnóstico debe estar completado para generar el informe',
+      );
+    }
+
+    const existente = await this.prisma.informeGenerado.findFirst({
+      where: { diagnosticoId, tipo: 'EJECUTIVO' },
+      select: { id: true, tipo: true, estado: true, fechaGeneracion: true },
+    });
+    if (existente) return existente;
+
+    const creado = await this.generar(diagnosticoId, 'EJECUTIVO');
+    return {
+      id: creado.id,
+      tipo: creado.tipo,
+      estado: creado.estado,
+      fechaGeneracion: creado.fechaGeneracion,
+    };
   }
 
   // Lista los informes de un diagnóstico (metadata, sin el archivo binario:

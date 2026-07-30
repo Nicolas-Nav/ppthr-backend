@@ -42,6 +42,18 @@ export class InformesController {
     return this.informesService.listarPorDiagnostico(diagnosticoId, user);
   }
 
+  // Auto-servicio del cliente: genera (si falta) su propio Informe Ejecutivo.
+  // Prefijo 'ejecutivo/' distinto para no chocar con la ruta genérica de admin
+  // 'diagnostico/:diagnosticoId/:tipo'.
+  @Post('ejecutivo/:diagnosticoId')
+  @Auditoria('CREAR', 'informes_generados')
+  generarEjecutivoCliente(
+    @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.informesService.generarEjecutivoCliente(diagnosticoId, user);
+  }
+
   @Patch(':id/activar')
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
