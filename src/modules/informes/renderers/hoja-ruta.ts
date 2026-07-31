@@ -79,14 +79,9 @@ export async function renderPptx(
   const RR = pptx.ShapeType.roundRect;
   const RECT = pptx.ShapeType.rect;
   const ELL = pptx.ShapeType.ellipse;
-  const sombra = {
-    type: 'outer' as const,
-    color: '0B1220',
-    opacity: 0.18,
-    blur: 6,
-    offset: 2,
-    angle: 90,
-  };
+  // Nota: NO usamos sombras (`<a:outerShdw>`). pptxgenjs las genera con un XML
+  // que algunas versiones de PowerPoint rechazan ("reparar la presentación"),
+  // aunque Google Slides/otras lo toleran. La profundidad se logra con bordes.
 
   // Barra/acento sólido (sin borde).
   const rule = (s: PptxGenJS.Slide, x: number, y: number, w: number, color = cMint, h = 0.05) =>
@@ -99,7 +94,7 @@ export async function renderPptx(
     y: number,
     w: number,
     h: number,
-    o: { fill?: string; line?: { color: string; width: number } | null; r?: number; shadow?: boolean } = {},
+    o: { fill?: string; line?: { color: string; width: number } | null; r?: number } = {},
   ) =>
     s.addShape(RR, {
       x,
@@ -109,7 +104,6 @@ export async function renderPptx(
       rectRadius: o.r ?? 0.1,
       fill: { color: o.fill ?? W },
       line: o.line === null ? { width: 0 } : (o.line ?? { color: cLine, width: 1 }),
-      ...(o.shadow ? { shadow: sombra } : {}),
     });
 
   // Insignia circular con un texto corto (número o letra) al centro.
@@ -303,7 +297,6 @@ export async function renderPptx(
       fill,
       r: 0.12,
       line: i === 3 ? { color: cMint, width: 2.25 } : { color: esInforme ? 'BEE7D4' : cNavy, width: 1 },
-      shadow: true,
     });
     badge(s2, x + (bxW - 0.52) / 2, bxY + 0.2, 0.52, nStr, esInforme ? cGreen : cMint, esInforme ? W : cNavy);
     s2.addText(
@@ -392,7 +385,7 @@ export async function renderPptx(
   const scolX = (i: number) => MX + i * (scolW + scolGap);
   smart.forEach(([letra, label, texto], i) => {
     const x = scolX(i);
-    card(s4, x, 2.35, scolW, 2.75, { fill: W, line: { color: cLine, width: 1 }, r: 0.1, shadow: true });
+    card(s4, x, 2.35, scolW, 2.75, { fill: W, line: { color: cLine, width: 1 }, r: 0.1 });
     // franja superior de acento
     rule(s4, x, 2.35, scolW, cMint, 0.09);
     badge(s4, x + (scolW - 0.86) / 2, 2.58, 0.86, letra, cNavy, W);
