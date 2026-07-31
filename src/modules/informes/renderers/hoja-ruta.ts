@@ -1,4 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
+import JSZip from 'jszip';
 import { type DatosDeterministas } from '../informes.datos';
 import {
   NAVY,
@@ -495,8 +496,11 @@ export async function renderPptx(
       ),
     );
   }
-  s6.addTable(rowsPrior, tablaOpts);
+  // El footer y el encabezado se dibujan ANTES de la tabla: pptxgenjs le asigna
+  // a la tabla un id de shape adelantado y, si se agregan shapes después, se
+  // duplica el id → PowerPoint pide "reparar". Con la tabla al final no colisiona.
   pie(s6, 6);
+  s6.addTable(rowsPrior, tablaOpts);
 
   // ── Slide 7: plan SMART · recomendable / condicional ──────────────────────
   const s7 = pptx.addSlide();
@@ -547,8 +551,8 @@ export async function renderPptx(
       ),
     );
   }
-  s7.addTable(rowsRec, tablaOpts);
   pie(s7, 7);
+  s7.addTable(rowsRec, tablaOpts);
 
   // ── Slide 8: cierre ───────────────────────────────────────────────────────
   const s8 = pptx.addSlide();
@@ -595,5 +599,20 @@ export async function renderPptx(
   });
 
   const buffer = (await pptx.write({ outputType: 'nodebuffer' })) as Buffer;
-  return buffer;
+
+  // pptxgenjs a veces asigna el mismo id de shape a la tabla y a otro elemento
+  // del slide (bug dependiente de los datos): PowerPoint lo detecta como
+  // contenido dañado y pide "reparar". Renumeramos los `cNvPr id` de cada slide
+  // de forma secuencial para garantizar que sean únicos.
+  const zip = await JSZip.loadAsync(buffer);
+  const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+  for (const f of slides) {
+    let contador = 1;
+    const xml = (await zip.file(f)!.async('string')).replace(
+      /(<p:cNvPr id=")\d+(")/g,
+      (_m, a: string, b: string) => `${a}${contador++}${b}`,
+    );
+    zip.file(f, xml);
+  }
+  return (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer;
 }
