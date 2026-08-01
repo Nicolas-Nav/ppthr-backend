@@ -8,6 +8,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
+import { ConfiguracionService } from '../configuracion/configuracion.service';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import {
   renderPdf,
@@ -18,7 +19,6 @@ import {
   type GanttContenido,
 } from './informes.renderers';
 import {
-  UTM_CLP,
   nivelDe,
   estadoDe,
   costoRotacionClp,
@@ -38,6 +38,7 @@ export class InformesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly claudeService: ClaudeService,
+    private readonly configuracionService: ConfiguracionService,
   ) {}
 
   async generar(
@@ -336,52 +337,61 @@ export class InformesService {
     diagnosticoId: number,
     nTrabajadores: number,
   ): Promise<DatosDeterministas> {
-    const [diagnostico, resultados, brechasLegales, nCriterios, brechasSST] =
-      await Promise.all([
-        this.prisma.diagnostico.findUniqueOrThrow({
-          where: { id: diagnosticoId },
-        }),
-        this.prisma.dimensionResultado.findMany({
-          where: { diagnosticoId },
-          orderBy: { porcentaje: 'desc' },
-        }),
-        // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
-        // con tope de multa; se suma el máximo del rango, como en el Motor.
-        this.prisma.respuestaDiagnostico.findMany({
-          where: {
-            diagnosticoId,
-            esBrecha: true,
-            valorCumplimiento: 'NO_CUMPLE',
-            pregunta: { multaUtmMax: { not: null } },
-          },
-          include: { pregunta: { select: { multaUtmMax: true } } },
-        }),
-        // Alcance: nº total de criterios (respuestas) evaluados en el diagnóstico.
-        this.prisma.respuestaDiagnostico.count({ where: { diagnosticoId } }),
-        // Brechas de Seguridad y Salud en el Trabajo (para el "Punto de atención
-        // · DS 44" del Ejecutivo, que es condicional a que existan).
-        this.prisma.respuestaDiagnostico.count({
-          where: {
-            diagnosticoId,
-            esBrecha: true,
-            pregunta: {
-              OR: [
-                {
-                  subarea: {
-                    contains: 'SEGURIDAD Y SALUD',
-                    mode: 'insensitive',
-                  },
+    const [
+      diagnostico,
+      resultados,
+      brechasLegales,
+      nCriterios,
+      brechasSST,
+      utmClp,
+    ] = await Promise.all([
+      this.prisma.diagnostico.findUniqueOrThrow({
+        where: { id: diagnosticoId },
+      }),
+      this.prisma.dimensionResultado.findMany({
+        where: { diagnosticoId },
+        orderBy: { porcentaje: 'desc' },
+      }),
+      // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
+      // con tope de multa; se suma el máximo del rango, como en el Motor.
+      this.prisma.respuestaDiagnostico.findMany({
+        where: {
+          diagnosticoId,
+          esBrecha: true,
+          valorCumplimiento: 'NO_CUMPLE',
+          pregunta: { multaUtmMax: { not: null } },
+        },
+        include: { pregunta: { select: { multaUtmMax: true } } },
+      }),
+      // Alcance: nº total de criterios (respuestas) evaluados en el diagnóstico.
+      this.prisma.respuestaDiagnostico.count({ where: { diagnosticoId } }),
+      // Brechas de Seguridad y Salud en el Trabajo (para el "Punto de atención
+      // · DS 44" del Ejecutivo, que es condicional a que existan).
+      this.prisma.respuestaDiagnostico.count({
+        where: {
+          diagnosticoId,
+          esBrecha: true,
+          pregunta: {
+            OR: [
+              {
+                subarea: {
+                  contains: 'SEGURIDAD Y SALUD',
+                  mode: 'insensitive',
                 },
-                {
-                  subarea: { contains: 'SEREMI DE SALUD', mode: 'insensitive' },
-                },
-                { subarea: { contains: 'psicosocial', mode: 'insensitive' } },
-                { subarea: { contains: 'MUTUALIDAD', mode: 'insensitive' } },
-              ],
-            },
+              },
+              {
+                subarea: { contains: 'SEREMI DE SALUD', mode: 'insensitive' },
+              },
+              { subarea: { contains: 'psicosocial', mode: 'insensitive' } },
+              { subarea: { contains: 'MUTUALIDAD', mode: 'insensitive' } },
+            ],
           },
-        }),
-      ]);
+        },
+      }),
+      // UTM en vivo (mindicador.cl, con caché) para convertir la exposición a
+      // multa de UTM a pesos.
+      this.configuracionService.obtenerUtmClp(),
+    ]);
 
     const madurezGlobalPct = Number(diagnostico.madurezGlobalPct ?? 0);
     const multaUtmTotal = brechasLegales.reduce(
@@ -400,7 +410,7 @@ export class InformesService {
           estado: estadoDe(porcentaje),
         };
       }),
-      multaMaxClp: multaUtmTotal * UTM_CLP,
+      multaMaxClp: multaUtmTotal * utmClp,
       nLegalesAbiertas: brechasLegales.length,
       rotacionClp: costoRotacionClp(nTrabajadores),
       nTrabajadores,
