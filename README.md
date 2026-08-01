@@ -131,11 +131,19 @@ El banco real tiene **194 preguntas** (extraídas de la última asignación de `
 - **11 preguntas FACTUAL** (no puntúan): perfil de RR.HH. (cargo que lidera, dotación, áreas existentes). Tienen `tipoFactual` (`BOOLEANO` / `SELECCION` / `NUMERICO`), `opciones` (solo selección) y `hrkey` (identificador corto).
 - **61 gates reales**: una pregunta se muestra/oculta (`gateTipo = MOSTRAR_SI`/`OCULTAR_SI`) según si la respuesta de `preguntaCondicion` está en `gateValores`. `gate.q` en el JSON de origen indexa dentro de **toda la dimensión** (no por subárea) — verificado con las 61 gates reales. La mayoría son `MOSTRAR_SI` (preguntas ocultas por defecto hasta responder la pregunta "madre"), por lo que el total de preguntas *visibles* al arrancar un diagnóstico (137) es menor al total del banco (194). `GET /encuestas/:token/progreso` ya filtra por esto y `POST /encuestas/:token/respuestas` rechaza (400) responder una pregunta oculta. `finalizar` también **valida completitud**: si quedan preguntas *visibles* sin responder devuelve 400 con `{ faltan, porDimension }` (no cierra el diagnóstico a medias, defensa en profundidad además del candado del front).
 
+## Configuración (UTM en vivo)
+
+`ConfiguracionService` (módulo `configuracion`) reemplaza el `UTM_CLP` que antes estaba fijo en el código (`70588`, en `informes.datos.ts`): ahora consulta [mindicador.cl](https://mindicador.cl/api/utm) y cachea el valor en memoria por 12h (la UTM la fija el SII una vez al mes). Si la API externa no responde y no hay caché previa, usa un valor de referencia como último recurso para no dejar los cálculos en cero.
+
+- **`GET /configuracion/utm`** — público (lo consumen la encuesta y resultados, páginas sin sesión, además del panel admin). Devuelve `{ utmClp, fuente, actualizadoEn }`.
+- **`POST /configuracion/utm/refrescar`** — ADMIN, fuerza el refresco saltándose la caché. Lo usa el botón "Actualizar ahora" de `/configuracion` en el panel admin.
+- `InformesService` y `ReportesService` ya no importan una constante: piden el valor a `ConfiguracionService.obtenerUtmClp()` en cada cálculo de exposición a multas.
+
 ## Correos
 
 `CorreosService` nunca lanza si el envío falla (SMTP no configurado, credenciales inválidas, etc.) — registra un `WARN` y sigue. Es a propósito: un correo es un efecto secundario, no debería tumbar la creación de una empresa o el cálculo del puntaje de un diagnóstico.
 
-- `avisoFormularioCompletado` — al administrador (`ADMIN_EMAIL`), cuando se registra una empresa nueva.
+- `avisoFormularioCompletado` — al administrador (`ADMIN_EMAIL`), cuando se registra una empresa nueva. Trae la ficha completa (razón social, RUT, contacto, correo, teléfono, tamaño, trabajadores, sector, rubro, fecha) en una tabla con el diseño de marca, y un botón a la ficha en el panel.
 - `avisoLinkContinuacion` — al cliente, al iniciar un diagnóstico (`POST /encuestas/iniciar`). Es la única forma de retomar la encuesta si se pierde el token — no hay endpoint de "recuperar por RUT/correo".
 - `avisoEncuestaCompletada` — al cliente, cuando termina el diagnóstico. Lleva el **Informe Ejecutivo en PDF adjunto** (si se pudo generar/renderizar) y un botón **"Ir a mis resultados"** (`FRONTEND_URL/resultados/:token`). Si el informe no está (ej. Claude sin saldo), el correo sale igual sin adjunto y con el texto de "llegará pronto".
 
@@ -199,9 +207,9 @@ Nota de testing: `pptxgenjs` usa `import('node:fs')` internamente, que el transf
 
 ## Pendiente conocido
 
-- **Correo a producción:** apuntar `ADMIN_EMAIL` a `contacto@ppthr.cl` (decidido por Patricio) y activar Google Workspace del dominio para el remitente propio. `JWT_SECRET` real (hoy `changeme`). `CorreosService` degrada sin romper si falta config.
+- **Correo a producción:** `contacto@ppthr.cl` ya es un buzón real y activo (webmail cPanel del hosting hplus.cl, no Google Workspace) al que ya le llegan avisos del Motor anterior (diagnostico.html). Falta apuntar `ADMIN_EMAIL` y el `SMTP_*` de este backend a ese mismo buzón — mientras el Motor viejo siga enviando en paralelo van a llegar avisos duplicados con formato distinto. `JWT_SECRET` real (hoy `changeme`). `CorreosService` degrada sin romper si falta config.
 - **`CLAUDE_API_KEY` con saldo** — la cuenta Anthropic está en $0 (Patricio la carga cerca de operar). No bloquea código: los demos de `informes-demo/` se **regeneran reusando el `contenidoJson` ya guardado en la BD** (contenido real de Claude) + los renderers actuales, sin llamar a la API. Generar informes **nuevos** para clientes sí requiere saldo.
 - **Infra a Chile (antes de prod):** la infraestructura ya está **como código** en [`infra/`](infra/) (Dockerfile, Terraform y runbook — ver [`infra/DEPLOY.md`](infra/DEPLOY.md)); **falta ejecutarla**: crear el proyecto GCP, `terraform apply` y migrar la BD de **Aiven** a **GCP Santiago**. Es lo que vuelve verdadera la Política de Privacidad. Pendiente también configurar respaldos.
-- **Retención (Ley 21.719):** plazos confirmados (empresas/diagnósticos 24m, auditoría 5a); falta decidir borrado **automático vs manual** e implementarlo.
+- **Retención (Ley 21.719):** plazos confirmados (empresas/diagnósticos 24m, auditoría 5a). Patricio decidió borrado **automático**, con avisos al titular a **30, 14, 7 y 1 día** antes del borrado. Falta implementar: el job de borrado y los 4 envíos de aviso (reusando `CorreosService`).
 - **Sesión en cookie httpOnly + middleware** (frontend): hoy el JWT va en `localStorage` con guard cliente; migrarlo a cookie httpOnly + un `middleware.ts` daría guard SSR sin "flash" y más resistencia a XSS. La seguridad real ya la hace el backend (verifica la firma en cada request).
 - ✅ **Reportes-G** (uso por módulo, abandono por dimensión): implementado. El uso se registra vía `EventoUso` (módulo `eventos`, `POST /eventos` desde las páginas de la Suite) y el abandono se calcula sobre los diagnósticos `INICIADO` según la última pregunta respondida.
