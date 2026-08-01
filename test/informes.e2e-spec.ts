@@ -13,23 +13,35 @@ import { crearUsuarioYLoguear } from './utils/auth-helper';
 // Verificado aparte (fuera de Jest, con ts-node) que renderPptx() genera un
 // .pptx real y válido — acá solo se prueba el flujo HTTP (status/estado/
 // content-type), no el contenido binario real de pptxgenjs.
+//
+// write() debe devolver un ZIP real (no bytes al voleo): renderPptx()
+// post-procesa el buffer con JSZip para renumerar los `cNvPr id` de cada
+// slide (fix del bug de ids duplicados que hacía pedir "reparar" a
+// PowerPoint), así que necesita encontrar al menos un ppt/slides/slideN.xml
+// válido dentro del zip o JSZip.loadAsync() truena por archivo corrupto.
 jest.mock('pptxgenjs', () => {
+  const JSZipReal = jest.requireActual('jszip');
   return jest.fn().mockImplementation(() => ({
     defineLayout: jest.fn(),
     layout: '',
+    ShapeType: { roundRect: 'roundRect', rect: 'rect', ellipse: 'ellipse' },
     addSlide: jest.fn().mockReturnValue({
+      addShape: jest.fn(),
       addText: jest.fn(),
       addTable: jest.fn(),
       background: undefined,
     }),
-    write: jest
-      .fn()
-      .mockResolvedValue(
-        Buffer.concat([
-          Buffer.from([0x50, 0x4b, 0x03, 0x04]),
-          Buffer.alloc(1200),
-        ]),
-      ),
+    write: jest.fn().mockImplementation(async () => {
+      const zip = new JSZipReal();
+      zip.file(
+        'ppt/slides/slide1.xml',
+        '<p:sld xmlns:p="x"><p:cNvPr id="1"/></p:sld>',
+      );
+      // Relleno incompresible (aleatorio) solo para que el .pptx "real" del
+      // test supere el umbral de tamaño mínimo; el contenido no importa acá.
+      zip.file('padding.bin', require('crypto').randomBytes(2000));
+      return zip.generateAsync({ type: 'nodebuffer' });
+    }),
   }));
 });
 
