@@ -350,4 +350,38 @@ export class CorreosService {
       }),
     });
   }
+
+  // Se manda cuando el admin activa un informe (Ejecutivo/Hoja de Ruta/Carta
+  // Gantt) — hasta ahora activar() quedaba mudo: el cliente recién se
+  // enteraba si entraba a la Suite. Adjunta el archivo real, ya renderizado.
+  async avisoInformeActivado(
+    correoCliente: string,
+    empresaNombre: string,
+    tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
+    archivo: { filename: string; content: Buffer; contentType: string },
+    urlSuite?: string,
+  ): Promise<void> {
+    const NOMBRE_TIPO: Record<'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT', string> = {
+      EJECUTIVO: 'Informe Ejecutivo',
+      HOJA_RUTA: 'Hoja de Ruta',
+      GANTT: 'Carta Gantt',
+    };
+    const nombreTipo = NOMBRE_TIPO[tipo];
+    const titulo = `Tu ${nombreTipo} ya está disponible`;
+    await this.enviar({
+      to: correoCliente,
+      subject: `Tu ${nombreTipo} de PPT HR está listo`,
+      text: `Hola ${empresaNombre}, tu ${nombreTipo} ya está disponible. Adjunto a este correo lo encontrarás; también puedes verlo y descargarlo en Mis Informes.`,
+      html: this.plantilla({
+        titulo,
+        preheader: `Tu ${nombreTipo} ya está disponible para descargar.`,
+        parrafos: [
+          `Hola <strong>${empresaNombre}</strong>, tu <strong>${nombreTipo}</strong> ya está disponible.`,
+          'Lo encontrarás adjunto a este correo. También puedes verlo y descargarlo cuando quieras desde Mis Informes, en tu Suite.',
+        ],
+        cta: urlSuite ? { texto: 'Ir a Mis Informes', url: urlSuite } : undefined,
+      }),
+      attachments: [archivo],
+    });
+  }
 }

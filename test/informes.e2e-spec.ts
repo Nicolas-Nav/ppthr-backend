@@ -163,6 +163,7 @@ describe('Informes (e2e)', () => {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
     avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
+    avisoInformeActivado: jest.fn().mockResolvedValue(undefined),
   };
 
   let informeEjecutivoId: number;

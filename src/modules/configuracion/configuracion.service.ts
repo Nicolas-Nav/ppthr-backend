@@ -27,7 +27,11 @@ export class ConfiguracionService {
     if (!forzar && !vencida) return this.cache!;
 
     try {
-      const res = await fetch('https://mindicador.cl/api/utm');
+      // Timeout corto: esto se llama desde flujos que no deben quedar
+      // colgados esperando una API externa (ej. activar() de un informe).
+      const res = await fetch('https://mindicador.cl/api/utm', {
+        signal: AbortSignal.timeout(3000),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { serie?: { valor: number }[] };
       const valor = data.serie?.[0]?.valor;
