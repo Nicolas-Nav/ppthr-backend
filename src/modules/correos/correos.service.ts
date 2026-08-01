@@ -267,7 +267,7 @@ export class CorreosService {
         : 'Tu diagnóstico está completo · PPT HR',
       text: conInforme
         ? `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Adjunto a este correo está tu Informe Ejecutivo en PDF.`
-        : `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo se está generando automáticamente y te llegará a este mismo correo apenas esté listo.`,
+        : `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Puedes ver tu diagnóstico completo en tu página de resultados; tu Informe Ejecutivo en PDF va a quedar disponible ahí para descargar apenas esté listo.`,
       html: this.plantilla({
         titulo,
         preheader: 'Completaste tu diagnóstico de madurez en RR.HH.',
@@ -275,7 +275,7 @@ export class CorreosService {
           `Hola <strong>${empresaNombre}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
           conInforme
             ? 'Adjunto a este correo encontrarás tu <strong>Informe Ejecutivo</strong> en PDF. También puedes verlo y descargarlo en tu página de resultados.'
-            : 'Tu <strong>Informe Ejecutivo</strong> se está generando automáticamente y te llegará a este mismo correo apenas esté listo. Mientras tanto, puedes ver tu diagnóstico completo en tu página de resultados.',
+            : 'Puedes ver tu diagnóstico completo en tu página de resultados. Tu <strong>Informe Ejecutivo</strong> en PDF va a quedar disponible ahí para descargar apenas esté listo.',
         ],
         cta: urlResultados
           ? { texto: 'Ir a mis resultados', url: urlResultados }
