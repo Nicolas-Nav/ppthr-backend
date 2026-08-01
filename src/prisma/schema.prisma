@@ -103,6 +103,15 @@ model Empresa {
   versionPolitica      String?
   fechaConsentimiento  DateTime?
 
+  // Retención (Ley 21.719, ver docs/retencion-datos.md): avisos previos al
+  // borrado automático de leads sin ClienteSuite, 24 meses sin actividad.
+  // Se guarda cuándo se mandó cada aviso para no duplicarlo si el job
+  // corre más de una vez antes de llegar al día exacto.
+  avisoBorrado30En  DateTime?
+  avisoBorrado14En  DateTime?
+  avisoBorrado7En   DateTime?
+  avisoBorrado1En   DateTime?
+
   diagnosticos   Diagnostico[]
   solicitudes    Solicitud[]
   clienteSuite   ClienteSuite?

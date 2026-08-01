@@ -1,0 +1,149 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CorreosService } from '../correos/correos.service';
+import { AuditoriaService } from '../../common/audit/auditoria.service';
+
+// Ley 21.719 (docs/retencion-datos.md): un lead sin ClienteSuite se borra a
+// los 24 meses sin actividad. Un cliente con ClienteSuite activo nunca entra
+// acá ("mientras dure el contrato"): el schema todavía no registra cuándo
+// termina un contrato, así que ese caso queda fuera hasta que exista ese dato.
+const MESES_RETENCION = 24;
+const HITOS_AVISO = [30, 14, 7, 1] as const;
+type HitoAviso = (typeof HITOS_AVISO)[number];
+
+function addMeses(fecha: Date, meses: number): Date {
+  const d = new Date(fecha);
+  d.setMonth(d.getMonth() + meses);
+  return d;
+}
+
+function diasEntre(desde: Date, hasta: Date): number {
+  return Math.ceil((hasta.getTime() - desde.getTime()) / 86_400_000);
+}
+
+function campoAviso(
+  hito: HitoAviso,
+): 'avisoBorrado30En' | 'avisoBorrado14En' | 'avisoBorrado7En' | 'avisoBorrado1En' {
+  switch (hito) {
+    case 30:
+      return 'avisoBorrado30En';
+    case 14:
+      return 'avisoBorrado14En';
+    case 7:
+      return 'avisoBorrado7En';
+    case 1:
+      return 'avisoBorrado1En';
+  }
+}
+
+@Injectable()
+export class RetencionService {
+  private readonly logger = new Logger(RetencionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly correosService: CorreosService,
+    private readonly configService: ConfigService,
+    private readonly auditoriaService: AuditoriaService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async ejecutarProgramado(): Promise<void> {
+    if (!this.configService.get<boolean>('app.borradoAutomatico')) {
+      this.logger.debug(
+        'Borrado automático desactivado (RETENCION_BORRADO_AUTOMATICO != "true"): se omite.',
+      );
+      return;
+    }
+    await this.procesar();
+  }
+
+  // Separado del @Cron para poder probarlo directo sin esperar al reloj.
+  async procesar(): Promise<{ avisados: number; eliminados: number }> {
+    const empresas = await this.prisma.empresa.findMany({
+      where: { clienteSuite: null },
+      include: {
+        diagnosticos: { select: { createdAt: true, completadoEn: true } },
+        solicitudes: { select: { fecha: true } },
+      },
+    });
+
+    const hoy = new Date();
+    let avisados = 0;
+    let eliminados = 0;
+
+    for (const empresa of empresas) {
+      // "Último contacto" (docs/retencion-datos.md): lo más reciente entre el
+      // alta de la empresa, sus diagnósticos y sus solicitudes.
+      const fechas: Date[] = [
+        empresa.createdAt,
+        ...empresa.diagnosticos.flatMap((d) =>
+          [d.createdAt, d.completadoEn].filter((f): f is Date => f !== null),
+        ),
+        ...empresa.solicitudes.map((s) => s.fecha),
+      ];
+      const ultimoContacto = fechas.reduce((max, f) => (f > max ? f : max));
+      const fechaBorrado = addMeses(ultimoContacto, MESES_RETENCION);
+      const diasRestantes = diasEntre(hoy, fechaBorrado);
+
+      if (diasRestantes <= 0) {
+        await this.eliminarEmpresa(empresa.id);
+        eliminados++;
+        continue;
+      }
+
+      const hito = HITOS_AVISO.find((h) => h === diasRestantes);
+      if (!hito) continue;
+
+      const campo = campoAviso(hito);
+      if (empresa[campo]) continue; // este aviso ya se mandó, no se duplica
+
+      await this.correosService.avisoBorradoProximo(
+        empresa.correo,
+        empresa.razonSocial,
+        hito,
+        fechaBorrado,
+      );
+      await this.prisma.empresa.update({
+        where: { id: empresa.id },
+        data: { [campo]: hoy },
+      });
+      avisados++;
+    }
+
+    if (avisados || eliminados) {
+      this.logger.log(
+        `Retención: ${avisados} aviso(s) enviados, ${eliminados} empresa(s) eliminadas.`,
+      );
+    }
+    return { avisados, eliminados };
+  }
+
+  // Orden por FK: informes -> respuestas/resultados -> diagnosticos ->
+  // solicitudes -> empresa. Una sola transacción: o se borra todo o nada.
+  private async eliminarEmpresa(empresaId: number): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.informeGenerado.deleteMany({
+        where: { diagnostico: { empresaId } },
+      }),
+      this.prisma.respuestaDiagnostico.deleteMany({
+        where: { diagnostico: { empresaId } },
+      }),
+      this.prisma.dimensionResultado.deleteMany({
+        where: { diagnostico: { empresaId } },
+      }),
+      this.prisma.diagnostico.deleteMany({ where: { empresaId } }),
+      this.prisma.solicitud.deleteMany({ where: { empresaId } }),
+      this.prisma.empresa.delete({ where: { id: empresaId } }),
+    ]);
+    await this.auditoriaService.registrar({
+      usuarioId: null,
+      clienteSuiteId: null,
+      accion: 'ELIMINAR',
+      recurso: 'empresas',
+      recursoId: String(empresaId),
+    });
+  }
+}

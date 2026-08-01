@@ -305,4 +305,42 @@ export class CorreosService {
       }),
     });
   }
+
+  // Retención (Ley 21.719, docs/retencion-datos.md): aviso previo al borrado
+  // automático de un lead sin actividad hace 24 meses. RetencionService llama
+  // esto 4 veces por empresa (30, 14, 7 y 1 día antes), nunca más de una vez
+  // por hito.
+  async avisoBorradoProximo(
+    correoCliente: string,
+    empresaNombre: string,
+    diasRestantes: 30 | 14 | 7 | 1,
+    fechaBorrado: Date,
+  ): Promise<void> {
+    const fecha = fechaBorrado.toLocaleDateString('es-CL', {
+      dateStyle: 'long',
+    });
+    const plural = diasRestantes === 1 ? 'día' : 'días';
+    const titulo =
+      diasRestantes === 1
+        ? 'Tus datos se eliminan mañana'
+        : `Tus datos se eliminan en ${diasRestantes} días`;
+    await this.enviar({
+      to: correoCliente,
+      subject:
+        diasRestantes === 1
+          ? 'Última oportunidad: tus datos se eliminan mañana · PPT HR'
+          : `Tus datos se eliminan en ${diasRestantes} días · PPT HR`,
+      text: `Hola ${empresaNombre}, no hemos tenido actividad con tu empresa en los últimos 24 meses. Por nuestra política de retención de datos, tu diagnóstico y tus datos de contacto se eliminarán el ${fecha} (en ${diasRestantes} ${plural}). Si quieres conservarlos o retomar el diagnóstico, escríbenos a contacto@ppthr.cl.`,
+      html: this.plantilla({
+        titulo,
+        preheader: `Sin actividad hace 24 meses: tus datos se eliminan el ${fecha}.`,
+        parrafos: [
+          `Hola <strong>${empresaNombre}</strong>, no hemos tenido actividad con tu empresa en los últimos 24 meses.`,
+          `Por nuestra <strong>política de retención de datos</strong> (Ley 21.719), tu diagnóstico y tus datos de contacto se eliminarán el <strong>${fecha}</strong> (en ${diasRestantes} ${plural}).`,
+          'Si quieres conservarlos o retomar tu diagnóstico, solo tienes que escribirnos antes de esa fecha.',
+        ],
+        cta: { texto: 'Escribir a contacto@ppthr.cl', url: 'mailto:contacto@ppthr.cl' },
+      }),
+    });
+  }
 }
