@@ -3,12 +3,15 @@ import {
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClaudeService } from '../claude/claude.service';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
+import { CorreosService } from '../correos/correos.service';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import {
   renderPdf,
@@ -35,10 +38,14 @@ export interface ArchivoInforme {
 
 @Injectable()
 export class InformesService {
+  private readonly logger = new Logger(InformesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly claudeService: ClaudeService,
     private readonly configuracionService: ConfiguracionService,
+    private readonly correosService: CorreosService,
+    private readonly config: ConfigService,
   ) {}
 
   async generar(
@@ -71,11 +78,45 @@ export class InformesService {
     });
   }
 
+  // Al activar (el gate de pago de Hoja de Ruta/Carta Gantt; el Ejecutivo se
+  // activa solo), se le manda el archivo real al cliente por correo. El envío
+  // es best-effort: si falla el render o el SMTP, la activación igual queda.
   async activar(informeId: number) {
-    return this.prisma.informeGenerado.update({
+    const informe = await this.prisma.informeGenerado.update({
       where: { id: informeId },
       data: { estado: 'ACTIVADO' },
+      include: {
+        diagnostico: {
+          include: { empresa: { include: { clienteSuite: true } } },
+        },
+      },
     });
+
+    const correo =
+      informe.diagnostico.empresa.clienteSuite?.correo ??
+      informe.diagnostico.empresa.correo;
+    try {
+      const archivo = await this.renderizarArchivo(informe);
+      const frontendUrl =
+        this.config.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
+      await this.correosService.avisoInformeActivado(
+        correo,
+        informe.diagnostico.empresa.razonSocial,
+        informe.tipo,
+        {
+          filename: archivo.filename,
+          content: archivo.buffer,
+          contentType: archivo.contentType,
+        },
+        `${frontendUrl}/mis-informes`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo mandar el correo del informe ${informeId} activado: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+
+    return informe;
   }
 
   // Auto-servicio: un cliente EMPRESA genera su propio Informe Ejecutivo (gratis)
@@ -175,6 +216,27 @@ export class InformesService {
       }
     }
 
+    return this.renderizarArchivo(informe);
+  }
+
+  // Arma el .pdf/.pptx/.xlsx real a partir del contenidoJson ya guardado.
+  // Común a descargar() (bajo demanda) y activar() (para adjuntarlo al
+  // correo de aviso). No hace control de acceso: eso lo resuelve el caller.
+  private async renderizarArchivo(informe: {
+    tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT';
+    diagnosticoId: number;
+    contenidoJson: Prisma.JsonValue;
+    fechaGeneracion: Date;
+    diagnostico: {
+      empresa: {
+        razonSocial: string;
+        tamano: string;
+        sector: string;
+        rubro: string;
+        nTrabajadores: number;
+      };
+    };
+  }): Promise<ArchivoInforme> {
     const empresa = {
       razonSocial: informe.diagnostico.empresa.razonSocial,
       tamano: informe.diagnostico.empresa.tamano,
