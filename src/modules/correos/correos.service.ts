@@ -61,15 +61,30 @@ export class CorreosService {
     titulo: string;
     preheader: string;
     parrafos: string[];
+    tabla?: { label: string; valor: string }[];
     cta?: { texto: string; url: string };
   }): string {
-    const { titulo, preheader, parrafos, cta } = opts;
+    const { titulo, preheader, parrafos, tabla, cta } = opts;
     const parrafosHtml = parrafos
       .map(
         (p) =>
           `<p style="margin:0 0 14px;color:${INK};font-size:15px;line-height:1.6;">${p}</p>`,
       )
       .join('');
+    // Datos clave/valor (ej. ficha de una empresa recién creada): una fila de
+    // tabla por dato, mismo look de "card" que el resto del correo.
+    const tablaHtml = tabla?.length
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border:1px solid ${LINE};border-radius:12px;overflow:hidden;">
+           ${tabla
+             .map(
+               (fila, i) => `<tr style="${i % 2 === 1 ? `background:${PAPER};` : ''}">
+                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:${MUTED};white-space:nowrap;vertical-align:top;">${fila.label}</td>
+                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:${INK};">${fila.valor}</td>
+               </tr>`,
+             )
+             .join('')}
+         </table>`
+      : '';
     const botonHtml = cta
       ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 4px;">
            <tr><td style="border-radius:10px;background:${EMERALD};">
@@ -98,6 +113,7 @@ export class CorreosService {
         <tr><td style="padding:30px 32px 26px;">
           <h1 style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.3;color:${NAVY_800};">${titulo}</h1>
           ${parrafosHtml}
+          ${tablaHtml}
           ${botonHtml}
         </td></tr>
         <!-- Footer -->
@@ -113,9 +129,25 @@ export class CorreosService {
 </body></html>`;
   }
 
+  // Aviso al admin cuando una empresa completa el formulario de captación y
+  // arranca su diagnóstico. Trae la misma ficha que mostraba el correo del
+  // Motor anterior (empresa, RUT, contacto, tamaño, sector, rubro), pero con
+  // el diseño de marca en vez de HTML plano.
   async avisoFormularioCompletado(
     correoAdmin: string,
-    empresaNombre: string,
+    empresa: {
+      id: number;
+      razonSocial: string;
+      rut: string;
+      contacto: string;
+      correo: string;
+      telefono?: string | null;
+      tamano: string;
+      nTrabajadores: number;
+      sector: string;
+      rubro: string;
+      createdAt: Date;
+    },
   ): Promise<void> {
     if (!correoAdmin) {
       this.logger.warn(
@@ -123,18 +155,37 @@ export class CorreosService {
       );
       return;
     }
-    const titulo = 'Nueva empresa registrada';
+    const frontendUrl = this.configService.get<string>('app.frontendUrl');
+    const titulo = 'Un cliente inició su Diagnóstico de Madurez';
+    const fecha = empresa.createdAt.toLocaleString('es-CL', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
     await this.enviar({
       to: correoAdmin,
-      subject: `Nueva empresa registrada: ${empresaNombre}`,
-      text: `${empresaNombre} completó el formulario de diagnóstico.`,
+      subject: `Nueva empresa: ${empresa.razonSocial}`,
+      text: `${empresa.razonSocial} (RUT ${empresa.rut}) completó el formulario y comenzó su diagnóstico. Contacto: ${empresa.contacto} · ${empresa.correo}${empresa.telefono ? ` · ${empresa.telefono}` : ''}. ${empresa.tamano}, ${empresa.nTrabajadores} trabajadores, ${empresa.sector} / ${empresa.rubro}. ${fecha}.`,
       html: this.plantilla({
         titulo,
-        preheader: `${empresaNombre} completó el formulario de diagnóstico.`,
+        preheader: `${empresa.razonSocial} completó el formulario y comenzó su diagnóstico.`,
         parrafos: [
-          `<strong>${empresaNombre}</strong> completó el formulario y comenzó su diagnóstico de madurez.`,
-          'Ya puedes verla en el panel de empresas para hacerle seguimiento.',
+          `<strong>${empresa.razonSocial}</strong> completó el formulario y comenzó su diagnóstico de madurez. Aún no lo termina: recibirás otro correo cuando lo complete.`,
         ],
+        tabla: [
+          { label: 'Empresa', valor: empresa.razonSocial },
+          { label: 'RUT', valor: empresa.rut },
+          { label: 'Contacto', valor: empresa.contacto },
+          { label: 'Correo', valor: empresa.correo },
+          { label: 'Teléfono', valor: empresa.telefono || '—' },
+          { label: 'Tamaño', valor: empresa.tamano },
+          { label: 'Trabajadores', valor: String(empresa.nTrabajadores) },
+          { label: 'Sector', valor: empresa.sector },
+          { label: 'Rubro', valor: empresa.rubro },
+          { label: 'Fecha', valor: fecha },
+        ],
+        cta: frontendUrl
+          ? { texto: 'Ver ficha en el panel', url: `${frontendUrl}/empresas/${empresa.id}` }
+          : undefined,
       }),
     });
   }

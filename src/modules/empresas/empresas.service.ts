@@ -48,10 +48,7 @@ export class EmpresasService {
 
     const adminEmail = this.configService.get<string>('app.adminEmail');
     if (adminEmail) {
-      await this.correosService.avisoFormularioCompletado(
-        adminEmail,
-        empresa.razonSocial,
-      );
+      await this.correosService.avisoFormularioCompletado(adminEmail, empresa);
     }
 
     return empresa;
