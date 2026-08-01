@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditoriaService } from './common/audit/auditoria.service';
 import { AuditoriaInterceptor } from './common/interceptors/auditoria.interceptor';
@@ -20,6 +21,7 @@ import { ReportesModule } from './modules/reportes/reportes.module';
 import { EventosModule } from './modules/eventos/eventos.module';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
+import { RetencionModule } from './modules/retencion/retencion.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 
@@ -30,6 +32,7 @@ import databaseConfig from './config/database.config';
     // hace muchos POST de respuestas). Los endpoints sensibles (login, IA) llevan
     // un @Throttle más estricto. Usa req.ip, que respeta el trust proxy de main.ts.
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    ScheduleModule.forRoot(),
     PrismaModule,
     EmpresasModule,
     EncuestasModule,
@@ -46,6 +49,7 @@ import databaseConfig from './config/database.config';
     EventosModule,
     CatalogosModule,
     ConfiguracionModule,
+    RetencionModule,
   ],
   providers: [
     AuditoriaService,
