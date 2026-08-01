@@ -46,6 +46,7 @@ export class SolicitudesService {
     const adminEmail = this.config.get<string>('app.adminEmail') ?? '';
     await this.correos.avisoSolicitudPlan(
       adminEmail,
+      diagnostico.empresaId,
       diagnostico.empresa.razonSocial,
       dto.tipoServicio,
       montoUf,

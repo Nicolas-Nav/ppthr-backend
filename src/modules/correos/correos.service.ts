@@ -219,6 +219,7 @@ export class CorreosService {
   // resultados (botón "Solicitar plan"). Best-effort: no rompe la solicitud.
   async avisoSolicitudPlan(
     correoAdmin: string,
+    empresaId: number,
     empresaNombre: string,
     tipoServicio: 'PLAN_ACCION' | 'ACOMPANAMIENTO',
     montoUf: number,
@@ -229,6 +230,7 @@ export class CorreosService {
       );
       return;
     }
+    const frontendUrl = this.configService.get<string>('app.frontendUrl');
     const servicio =
       tipoServicio === 'PLAN_ACCION' ? 'Plan de acción' : 'Acompañamiento';
     const titulo = 'Nueva solicitud de servicio';
@@ -243,6 +245,9 @@ export class CorreosService {
           `<strong>${empresaNombre}</strong> solicitó <strong>${servicio}</strong> (${montoUf} UF) desde la pantalla de resultados de su diagnóstico.`,
           'La solicitud quedó registrada en estado <strong>Solicitado</strong>. Revísala en el panel para confirmarla y coordinar el pago.',
         ],
+        cta: frontendUrl
+          ? { texto: 'Ver ficha en el panel', url: `${frontendUrl}/empresas/${empresaId}` }
+          : undefined,
       }),
     });
   }
@@ -257,10 +262,12 @@ export class CorreosService {
     const conInforme = !!adjunto;
     await this.enviar({
       to: correoCliente,
-      subject: 'Tu Informe Ejecutivo de PPT HR está listo',
+      subject: conInforme
+        ? 'Tu Informe Ejecutivo de PPT HR está listo'
+        : 'Tu diagnóstico está completo · PPT HR',
       text: conInforme
         ? `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Adjunto a este correo está tu Informe Ejecutivo en PDF.`
-        : `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo llegará pronto a este correo.`,
+        : `Hola ${empresaNombre}, tu diagnóstico de madurez fue completado. Tu Informe Ejecutivo se está generando automáticamente y te llegará a este mismo correo apenas esté listo.`,
       html: this.plantilla({
         titulo,
         preheader: 'Completaste tu diagnóstico de madurez en RR.HH.',
@@ -268,7 +275,7 @@ export class CorreosService {
           `Hola <strong>${empresaNombre}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
           conInforme
             ? 'Adjunto a este correo encontrarás tu <strong>Informe Ejecutivo</strong> en PDF. También puedes verlo y descargarlo en tu página de resultados.'
-            : 'Nuestro equipo está preparando tu <strong>Informe Ejecutivo</strong> y te lo enviaremos a este mismo correo en las próximas horas. Mientras tanto, puedes ver tu diagnóstico completo en tu página de resultados.',
+            : 'Tu <strong>Informe Ejecutivo</strong> se está generando automáticamente y te llegará a este mismo correo apenas esté listo. Mientras tanto, puedes ver tu diagnóstico completo en tu página de resultados.',
         ],
         cta: urlResultados
           ? { texto: 'Ir a mis resultados', url: urlResultados }
