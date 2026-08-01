@@ -1,9 +1,9 @@
 // Constantes y fórmulas deterministas del Informe Ejecutivo, extraídas tal cual
-// del Motor real (diagnostico.html): niveles de madurez, valor UTM, umbrales de
-// semáforo y las estimaciones de costo. NO son de IA — el sistema las calcula.
+// del Motor real (diagnostico.html): niveles de madurez, umbrales de semáforo
+// y las estimaciones de costo. NO son de IA — el sistema las calcula.
+// El valor UTM ya no vive acá: se consulta en vivo vía ConfiguracionService
+// (mindicador.cl), ver módulo `configuracion`.
 
-// Valor UTM de referencia usado por el Motor (diagnostico.html: UTM_CLP).
-export const UTM_CLP = 70588;
 // Sueldo promedio de referencia para estimar el costo de rotación.
 export const SUELDO_PROM_CLP = 700000;
 

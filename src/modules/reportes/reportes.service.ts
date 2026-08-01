@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PreguntasService } from '../preguntas/preguntas.service';
-import { UTM_CLP, costoRotacionClp } from '../informes/informes.datos';
+import { ConfiguracionService } from '../configuracion/configuracion.service';
+import { costoRotacionClp } from '../informes/informes.datos';
 import { limpiarTextoPregunta } from '../../common/texto-pregunta';
 
 export interface Conteo {
@@ -41,6 +42,7 @@ export class ReportesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly preguntasService: PreguntasService,
+    private readonly configuracionService: ConfiguracionService,
   ) {}
 
   private aConteos(
@@ -303,7 +305,8 @@ export class ReportesService {
           : s,
       0,
     );
-    const costoLegalClp = multaUtmTotal * UTM_CLP;
+    const utmClp = await this.configuracionService.obtenerUtmClp();
+    const costoLegalClp = multaUtmTotal * utmClp;
     // Costo del desorden agregado (C): legal + rotación estimada de la cartera.
     const rotacionClp = empresasNTrab.reduce(
       (s, e) => s + costoRotacionClp(e.nTrabajadores),
