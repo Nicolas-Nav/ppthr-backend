@@ -23,6 +23,21 @@ interface ProgresoResp {
   dimensiones: { preguntas: PreguntaProgreso[] }[];
 }
 
+// finalizar() ya no espera (await) el informe/correo antes de responder (ver
+// EncuestasService.generarInformeYAvisar) — corren en segundo plano para no
+// bloquear la respuesta HTTP si Claude está lento/sobrecargado. Los tests que
+// verifican que se dispararon necesitan esperarlos por fuera.
+async function esperarHasta(
+  predicado: () => boolean,
+  timeoutMs = 5000,
+  intervaloMs = 100,
+) {
+  const limite = Date.now() + timeoutMs;
+  while (!predicado() && Date.now() < limite) {
+    await new Promise((r) => setTimeout(r, intervaloMs));
+  }
+}
+
 function payloadDe(p: PreguntaProgreso, valores: ValoresRelleno) {
   if (p.tipoRespuesta === 'ESCALA_1_5')
     return { valorEscala: valores.escala ?? 5 };
@@ -353,6 +368,15 @@ describe('Flujo de encuesta (e2e)', () => {
     };
     expect(body.estado).toBe('COMPLETADO');
     expect(body.madurezGlobalPct).not.toBeNull();
+    // Informe y correo corren en segundo plano (no bloquean la respuesta) —
+    // esperar a que el mock los reciba en vez de asumir que ya pasó. Aunque
+    // Claude está mockeado, construirDatosDeterministas() igual hace varias
+    // consultas reales a Aiven + un fetch a mindicador.cl (UTM, timeout 3s) y
+    // el PDF se renderiza de verdad — 5s no alcanzaba en la práctica.
+    await esperarHasta(
+      () => correosMock.avisoEncuestaCompletada.mock.calls.length > 0,
+      30000,
+    );
     expect(claudeMock.generarInforme).toHaveBeenCalled();
     expect(correosMock.avisoEncuestaCompletada).toHaveBeenCalled();
   }, 180000);

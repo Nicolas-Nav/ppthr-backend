@@ -305,6 +305,18 @@ export class EncuestasService {
   async finalizar(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
 
+    // Idempotente: si ya quedó COMPLETADO (ej. el cliente reintentó tras un
+    // timeout de red aunque el backend sí había terminado — ver comentario
+    // más abajo sobre por qué el informe/correo ya no bloquean esta llamada),
+    // no repetir el flujo entero: evita duplicar el correo, gastar otra
+    // llamada a Claude y pisar el `completadoEn` original.
+    if (diagnostico.estado === 'COMPLETADO') {
+      return this.prisma.diagnostico.findUniqueOrThrow({
+        where: { id: diagnostico.id },
+        include: { empresa: true },
+      });
+    }
+
     // No se cierra una encuesta incompleta: TODAS las preguntas visibles
     // (respetando los gates, igual que obtenerProgreso) deben estar respondidas.
     // El candado del 100% también vive en el front, pero esto cierra el hueco
@@ -406,19 +418,42 @@ export class EncuestasService {
       include: { empresa: true },
     });
 
-    // Al completar: se genera el Informe Ejecutivo (gratis) y se avisa por correo,
-    // tal como lo describe el Brief Técnico (sección 7 y 11). El puntaje ya
-    // quedó guardado arriba — si Claude falla (ej. sin CLAUDE_API_KEY todavía),
-    // el diagnóstico igual se marca COMPLETADO; el informe se puede regenerar
-    // después desde /informes.
-    try {
-      await this.informesService.generar(
-        diagnosticoActualizado.id,
-        'EJECUTIVO',
+    // Informe Ejecutivo (gratis) + correo de aviso: mejor esfuerzo Y EN
+    // SEGUNDO PLANO — no se esperan (`await`) antes de responder. Antes se
+    // esperaban acá mismo: si Claude estaba sobrecargado (529 "Overloaded")
+    // la llamada podía demorar 90+ segundos, y en ese tiempo el proxy/
+    // navegador cortaba la conexión ("socket hang up") aunque el diagnóstico
+    // ya había quedado COMPLETADO en la base — el usuario veía "No se pudo
+    // finalizar" sobre un diagnóstico que en realidad sí terminó. El informe
+    // se puede regenerar después desde /informes si esto falla.
+    this.generarInformeYAvisar(
+      diagnosticoActualizado.id,
+      diagnosticoActualizado.empresa.correo,
+      diagnosticoActualizado.empresa.razonSocial,
+      token,
+    ).catch((error) => {
+      this.logger.error(
+        `Fallo inesperado generando informe/correo post-finalizar del diagnóstico ${diagnosticoActualizado.id}: ${error instanceof Error ? error.message : error}`,
       );
+    });
+
+    return diagnosticoActualizado;
+  }
+
+  // Extraído de finalizar(): se dispara sin esperar (ver comentario ahí).
+  // Cada paso ya es mejor-esfuerzo por separado (try/catch propio) — el
+  // .catch() de arriba es solo la red de seguridad final.
+  private async generarInformeYAvisar(
+    diagnosticoId: number,
+    empresaCorreo: string,
+    empresaRazonSocial: string,
+    token: string,
+  ): Promise<void> {
+    try {
+      await this.informesService.generar(diagnosticoId, 'EJECUTIVO');
     } catch (error) {
       this.logger.warn(
-        `No se pudo generar el Informe Ejecutivo del diagnóstico ${diagnosticoActualizado.id}: ${error instanceof Error ? error.message : error}`,
+        `No se pudo generar el Informe Ejecutivo del diagnóstico ${diagnosticoId}: ${error instanceof Error ? error.message : error}`,
       );
     }
 
@@ -429,7 +464,7 @@ export class EncuestasService {
     try {
       const archivo =
         await this.informesService.renderizarEjecutivoPorDiagnostico(
-          diagnosticoActualizado.id,
+          diagnosticoId,
         );
       if (archivo) {
         adjunto = {
@@ -440,7 +475,7 @@ export class EncuestasService {
       }
     } catch (error) {
       this.logger.warn(
-        `No se pudo renderizar el Informe Ejecutivo del diagnóstico ${diagnosticoActualizado.id} para el correo: ${error instanceof Error ? error.message : error}`,
+        `No se pudo renderizar el Informe Ejecutivo del diagnóstico ${diagnosticoId} para el correo: ${error instanceof Error ? error.message : error}`,
       );
     }
 
@@ -448,13 +483,11 @@ export class EncuestasService {
       this.configService.get<string>('app.frontendUrl') ??
       'http://localhost:3000';
     await this.correosService.avisoEncuestaCompletada(
-      diagnosticoActualizado.empresa.correo,
-      diagnosticoActualizado.empresa.razonSocial,
+      empresaCorreo,
+      empresaRazonSocial,
       adjunto,
       `${frontendUrl}/resultados/${token}`,
     );
-
-    return diagnosticoActualizado;
   }
 
   // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token del
