@@ -5,9 +5,9 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  MinLength,
 } from 'class-validator';
 import { RolUsuario } from '@prisma/client';
+import { PasswordFuerte } from '../../../common/validators/password-fuerte.decorator';
 
 export class CrearUsuarioDto {
   @IsString()
@@ -17,8 +17,7 @@ export class CrearUsuarioDto {
   @IsEmail()
   correo!: string;
 
-  @IsString()
-  @MinLength(8)
+  @PasswordFuerte()
   password!: string;
 
   @IsEnum(RolUsuario)
