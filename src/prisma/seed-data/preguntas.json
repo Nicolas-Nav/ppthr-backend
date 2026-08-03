@@ -163,7 +163,13 @@
         "pregunta": "¿El RIOHS fue depositado en la Inspección del Trabajo y en la SEREMI de Salud? (Art. 156 CT)",
         "multa_utm": "1-5",
         "art": "Art. 156 CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 18,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 3,
@@ -171,7 +177,13 @@
         "pregunta": "¿Cada trabajador recibió una copia del RIOHS y firmó acuse de recibo?",
         "multa_utm": "1-5",
         "art": "Art. 156 CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 18,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 4,
@@ -179,7 +191,13 @@
         "pregunta": "¿El RIOHS está actualizado conforme a la Ley Karin (N°21.643) y al DS 44/2024 (protocolo de acoso incorporado)?",
         "multa_utm": "5-20",
         "art": "Ley 21.643 / Art. 153 CT",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "gate": {
+          "q": 18,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 5,
@@ -187,7 +205,13 @@
         "pregunta": "¿El RIOHS contiene el procedimiento de investigación de acoso con plazos definidos?",
         "multa_utm": "5-20",
         "art": "Ley 21.643",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "gate": {
+          "q": 18,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 1,
@@ -203,7 +227,13 @@
         "pregunta": "¿Existe un canal formal, confidencial y accesible para denuncias de acoso?",
         "multa_utm": "5-150",
         "art": "Ley 21.643",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "gate": {
+          "q": 23,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 3,
@@ -211,7 +241,13 @@
         "pregunta": "¿Todos los trabajadores conocen el canal de denuncia y el procedimiento? (comunicación formal con registro)",
         "multa_utm": "3-10",
         "art": "Ley 21.643",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 23,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 4,
@@ -219,7 +255,13 @@
         "pregunta": "¿Se realizó capacitación anual en prevención de acoso laboral y sexual a TODO el personal?",
         "multa_utm": "3-10",
         "art": "Ley 21.643",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 23,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 5,
@@ -227,7 +269,13 @@
         "pregunta": "¿Existe registro de asistencia firmado de las capacitaciones Ley Karin?",
         "multa_utm": "1-5",
         "art": "Ley 21.643",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 23,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 1,
@@ -524,7 +572,13 @@
         "pregunta": "¿Se implementaron las medidas correctivas del riesgo psicosocial y se reevalúa al menos cada 2 años?",
         "multa_utm": "1-60",
         "art": "Protocolo CEAL-SM/SUSESO",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 63,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "subarea": "⚖️ DIRECCIÓN DEL TRABAJO · REMUNERACIONES Y COTIZACIONES — Art. 41, 54, 62 CT",
@@ -791,7 +845,7 @@
         "num": 4,
         "subarea": "DOTACIÓN Y PLANIFICACIÓN",
         "pregunta": "¿Los cambios de cargo o estructura se actualizan oportunamente en el sistema?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 6,
@@ -978,7 +1032,7 @@
       {
         "num": 3,
         "subarea": "POLÍTICA SALARIAL",
-        "pregunta": "¿No existen brechas salariales injustificadas por género?",
+        "pregunta": "¿La organización mantiene una política de equidad salarial libre de brechas injustificadas por género?",
         "resp": "spn"
       },
       {
@@ -1156,9 +1210,9 @@
         "subarea": "Evaluación de Desempeño · PROCESO Y FRECUENCIA",
         "pregunta": "¿Las evaluaciones se realizan con frecuencia definida (anual/semestral)?",
         "gate": {
-          "q": 26,
+          "q": 11,
           "hide": [
-            "1"
+            "0"
           ]
         },
         "resp": "spn"
@@ -1311,7 +1365,7 @@
         "num": 2,
         "subarea": "Cultura y Clima · IDENTIDAD Y CULTURA",
         "pregunta": "¿Las jefaturas modelan y promueven los valores de la empresa?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 1,
@@ -1371,31 +1425,31 @@
         "num": 1,
         "subarea": "Cultura y Valores",
         "pregunta": "¿Existe coherencia entre lo que la empresa declara y lo que realmente hace?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 2,
         "subarea": "Cultura y Valores",
         "pregunta": "¿Las personas sienten pertenencia con la organización?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 3,
         "subarea": "Cultura y Valores",
         "pregunta": "¿Existe confianza entre los equipos y el liderazgo?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 3,
         "subarea": "Liderazgo y Gestión",
         "pregunta": "¿Las decisiones de las jefaturas son oportunas?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 6,
         "subarea": "Liderazgo y Gestión",
         "pregunta": "¿La comunicación entre áreas es fluida (sin problemas frecuentes)?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 1,
@@ -1499,7 +1553,7 @@
         "num": 4,
         "subarea": "Rol y gestión del área de RRHH",
         "pregunta": "¿RRHH tiene voz y participación en los comités de gerencia?",
-        "resp": "lik"
+        "resp": "spn"
       }
     ]
   },
@@ -1526,7 +1580,7 @@
             "na"
           ]
         },
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 3,
@@ -1605,7 +1659,7 @@
         "num": 1,
         "subarea": "Prevención de conflictos",
         "pregunta": "¿La empresa previene y gestiona tempranamente los conflictos laborales?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 2,
