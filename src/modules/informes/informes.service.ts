@@ -461,10 +461,28 @@ export class InformesService {
     ]);
 
     const madurezGlobalPct = Number(diagnostico.madurezGlobalPct ?? 0);
-    const multaUtmTotal = brechasLegales.reduce(
-      (suma, r) => suma + (r.pregunta.multaUtmMax ?? 0),
-      0,
-    );
+    // Preguntas que un gate OCULTAR_SI escondió porque su "control" quedó en
+    // No cumple (ej. sin RIOHS no se puede cumplir con depositarlo, avisarlo,
+    // etc.): nunca tienen RespuestaDiagnostico propia, pero la multa de esos
+    // incumplimientos implícitos igual cuenta en la exposición total.
+    const idsBrechasLegales = brechasLegales.map((r) => r.preguntaId);
+    const dependientesOcultas = idsBrechasLegales.length
+      ? await this.prisma.pregunta.findMany({
+          where: {
+            preguntaCondicionId: { in: idsBrechasLegales },
+            gateTipo: 'OCULTAR_SI',
+            gateValores: { has: 'no_cumple' },
+            id: { notIn: idsBrechasLegales },
+          },
+          select: { multaUtmMax: true },
+        })
+      : [];
+    const multaUtmTotal =
+      brechasLegales.reduce(
+        (suma, r) => suma + (r.pregunta.multaUtmMax ?? 0),
+        0,
+      ) +
+      dependientesOcultas.reduce((suma, p) => suma + (p.multaUtmMax ?? 0), 0);
 
     return {
       madurezGlobalPct,

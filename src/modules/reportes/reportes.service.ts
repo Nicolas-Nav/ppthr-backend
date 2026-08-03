@@ -227,6 +227,7 @@ export class ReportesService {
       this.prisma.respuestaDiagnostico.findMany({
         where: { esBrecha: true, diagnostico: { estado: 'COMPLETADO' } },
         select: {
+          preguntaId: true,
           valorCumplimiento: true,
           pregunta: {
             select: {
@@ -298,13 +299,34 @@ export class ReportesService {
 
     // Costo del desorden legal (E): suma de las multas máx. de las brechas
     // legales "no cumple" con tope, × UTM.
-    const multaUtmTotal = brechas.reduce(
-      (s, b) =>
-        b.valorCumplimiento === 'NO_CUMPLE' && b.pregunta.multaUtmMax
-          ? s + b.pregunta.multaUtmMax
-          : s,
+    const controlesNoCumple = brechas.filter(
+      (b) => b.valorCumplimiento === 'NO_CUMPLE',
+    );
+    const multaBrechasDirectas = controlesNoCumple.reduce(
+      (s, b) => s + (b.pregunta.multaUtmMax ?? 0),
       0,
     );
+    // Preguntas ocultas por un gate OCULTAR_SI cuyo control quedó en No
+    // cumple (ver informes.service.ts): sin RespuestaDiagnostico propia,
+    // pero cuentan una vez por cada diagnóstico donde su control fue brecha.
+    const idsControl = [...new Set(controlesNoCumple.map((b) => b.preguntaId))];
+    const dependientesOcultas = idsControl.length
+      ? await this.prisma.pregunta.findMany({
+          where: {
+            preguntaCondicionId: { in: idsControl },
+            gateTipo: 'OCULTAR_SI',
+            gateValores: { has: 'no_cumple' },
+          },
+          select: { preguntaCondicionId: true, multaUtmMax: true },
+        })
+      : [];
+    const multaDependientesOcultas = dependientesOcultas.reduce((s, dep) => {
+      const vecesControlNoCumple = controlesNoCumple.filter(
+        (b) => b.preguntaId === dep.preguntaCondicionId,
+      ).length;
+      return s + vecesControlNoCumple * (dep.multaUtmMax ?? 0);
+    }, 0);
+    const multaUtmTotal = multaBrechasDirectas + multaDependientesOcultas;
     const utmClp = await this.configuracionService.obtenerUtmClp();
     const costoLegalClp = multaUtmTotal * utmClp;
     // Costo del desorden agregado (C): legal + rotación estimada de la cartera.
@@ -373,8 +395,7 @@ export class ReportesService {
         ? Math.round(
             tiempos.reduce(
               (s, t) =>
-                s +
-                (t.completadoEn!.getTime() - t.createdAt.getTime()) / 60000,
+                s + (t.completadoEn!.getTime() - t.createdAt.getTime()) / 60000,
               0,
             ) / tiempos.length,
           )

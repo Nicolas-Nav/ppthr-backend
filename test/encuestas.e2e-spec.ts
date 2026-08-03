@@ -483,3 +483,164 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     expect(Number(body.madurezGlobalPct)).toBe(100);
   }, 180000);
 });
+
+// Multa implícita (ver EncuestasService.obtenerProgreso): preguntas de
+// Cumplimiento Legal ocultas por un gate OCULTAR_SI porque su control quedó
+// en "No cumple" (ej. sin RIOHS no se puede depositarlo, entregarlo, etc.)
+// no tienen RespuestaDiagnostico propia, pero su multa igual debe sumar en
+// la exposición total.
+describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let empresaId: number;
+
+  const claudeMock = {
+    generarInforme: jest.fn().mockResolvedValue({
+      content: [
+        { type: 'text', text: JSON.stringify({ resumenEjecutivo: 'ok' }) },
+      ],
+    }),
+    extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
+      respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+  };
+  const correosMock = {
+    avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
+    avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
+    avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
+  };
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ClaudeService)
+      .useValue(claudeMock)
+      .overrideProvider(CorreosService)
+      .useValue(correosMock)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
+    await app.init();
+    prisma = app.get(PrismaService);
+  }, 15000);
+
+  afterAll(async () => {
+    if (empresaId) {
+      const diagnosticos = await prisma.diagnostico.findMany({
+        where: { empresaId },
+      });
+      const diagnosticoIds = diagnosticos.map((d) => d.id);
+      await prisma.respuestaDiagnostico.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.dimensionResultado.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.informeGenerado.deleteMany({
+        where: { diagnosticoId: { in: diagnosticoIds } },
+      });
+      await prisma.diagnostico.deleteMany({ where: { empresaId } });
+      await prisma.empresa.delete({ where: { id: empresaId } });
+    }
+    await app.close();
+  });
+
+  it('suma la multa de las preguntas que el gate de RIOHS oculta al responder "No cumple"', async () => {
+    const empresaRes = await request(app.getHttpServer())
+      .post('/empresas')
+      .send({
+        razonSocial: 'Smoke Test Multa Implicita SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
+        rut: '76.999.888-3',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'qa3@smoketest.cl',
+        telefono: '+56 9 1234 5678',
+        region: 'Metropolitana',
+      })
+      .expect(201);
+    empresaId = (empresaRes.body as { id: number }).id;
+
+    const diagRes = await request(app.getHttpServer())
+      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
+      .expect(201);
+    const token = (diagRes.body as { tokenContinuacion: string })
+      .tokenContinuacion;
+
+    const riohs = await prisma.pregunta.findFirstOrThrow({
+      where: {
+        dimension: 'Cumplimiento Legal y Fiscalización',
+        texto: {
+          contains: 'Existe Reglamento Interno de Orden, Higiene y Seguridad',
+        },
+      },
+    });
+    const dependientes = await prisma.pregunta.findMany({
+      where: {
+        preguntaCondicionId: riohs.id,
+        gateTipo: 'OCULTAR_SI',
+        gateValores: { has: 'no_cumple' },
+      },
+    });
+    // Las 4 preguntas de RIOHS depositado/copia firmada/actualizado Ley
+    // Karin/procedimiento de investigación dependen de esta.
+    expect(dependientes.length).toBe(4);
+    const minEsperado = dependientes.reduce(
+      (s, p) => s + (p.multaUtmMin ?? 0),
+      0,
+    );
+    const maxEsperado = dependientes.reduce(
+      (s, p) => s + (p.multaUtmMax ?? 0),
+      0,
+    );
+
+    // Antes de responder "No cumple": nada implícito todavía, y las 4
+    // dependientes están visibles (OCULTAR_SI sin respuesta = visible).
+    const antes = (
+      await request(app.getHttpServer())
+        .get(`/encuestas/${token}/progreso`)
+        .expect(200)
+    ).body as {
+      multaImplicita: { min: number; max: number };
+      dimensiones: { preguntas: { id: number }[] }[];
+    };
+    expect(antes.multaImplicita).toEqual({ min: 0, max: 0 });
+    const idsVisiblesAntes = antes.dimensiones.flatMap((d) =>
+      d.preguntas.map((p) => p.id),
+    );
+    for (const dep of dependientes) {
+      expect(idsVisiblesAntes).toContain(dep.id);
+    }
+
+    await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: riohs.id, valorCumplimiento: 'NO_CUMPLE' })
+      .expect(201);
+
+    const despues = (
+      await request(app.getHttpServer())
+        .get(`/encuestas/${token}/progreso`)
+        .expect(200)
+    ).body as {
+      multaImplicita: { min: number; max: number };
+      dimensiones: { preguntas: { id: number }[] }[];
+    };
+    expect(despues.multaImplicita).toEqual({
+      min: minEsperado,
+      max: maxEsperado,
+    });
+    const idsVisiblesDespues = despues.dimensiones.flatMap((d) =>
+      d.preguntas.map((p) => p.id),
+    );
+    for (const dep of dependientes) {
+      expect(idsVisiblesDespues).not.toContain(dep.id);
+    }
+  }, 30000);
+});
