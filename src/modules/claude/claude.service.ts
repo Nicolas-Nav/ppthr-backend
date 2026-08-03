@@ -25,7 +25,11 @@ export class ClaudeService {
   ) {
     const response = await this.client.messages.create({
       model: 'claude-sonnet-5',
-      max_tokens: 4000,
+      // 4000 se quedaba corto: el "pensamiento" del modelo ya consume ~1800-2000
+      // de esos tokens, y lo que sobraba no alcanzaba para el JSON completo del
+      // informe (Claude cortaba a mitad de una string y JSON.parse fallaba).
+      // Verificado con un diagnóstico real (170): stop_reason "max_tokens".
+      max_tokens: 16000,
       system: this.getPromptSistema(tipo),
       messages: [
         {
