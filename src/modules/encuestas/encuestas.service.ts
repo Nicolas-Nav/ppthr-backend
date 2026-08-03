@@ -263,6 +263,28 @@ export class EncuestasService {
       (p) => p.respondida,
     ).length;
 
+    // Multa implícita: preguntas ocultas por un gate OCULTAR_SI cuyo control
+    // (una pregunta visible respondida "No cumple") las hace imposibles de
+    // cumplir (ej. sin RIOHS no se puede depositarlo) — nunca aparecen en
+    // preguntasVisibles, pero su multa igual cuenta en el contador en vivo.
+    const idsNoCumple = preguntasVisibles
+      .filter((p) => p.valorCumplimiento === 'NO_CUMPLE')
+      .map((p) => p.id);
+    const dependientesOcultas = preguntas.filter(
+      (p) =>
+        p.preguntaCondicionId !== null &&
+        idsNoCumple.includes(p.preguntaCondicionId) &&
+        p.gateTipo === 'OCULTAR_SI' &&
+        p.gateValores.includes('no_cumple'),
+    );
+    const multaImplicita = dependientesOcultas.reduce(
+      (acc, p) => ({
+        min: acc.min + (p.multaUtmMin ?? 0),
+        max: acc.max + (p.multaUtmMax ?? 0),
+      }),
+      { min: 0, max: 0 },
+    );
+
     return {
       totalPreguntas,
       totalRespondidas,
@@ -270,6 +292,7 @@ export class EncuestasService {
         ? Math.round((totalRespondidas / totalPreguntas) * 100)
         : 0,
       dimensiones,
+      multaImplicita,
     };
   }
 
