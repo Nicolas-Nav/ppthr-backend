@@ -20,6 +20,7 @@ const SELECT_SIN_PASSWORD = {
 } as const;
 
 const DIAS_VALIDEZ_INVITACION = 7;
+const HORAS_VALIDEZ_RESET = 1;
 
 @Injectable()
 export class UsuariosService {
@@ -156,8 +157,71 @@ export class UsuariosService {
     const u = await this.prisma.usuario.findUnique({
       where: { tokenActivacion: token },
     });
-    if (!u || !u.tokenActivacionExpira || u.tokenActivacionExpira < new Date()) {
+    if (
+      !u ||
+      !u.tokenActivacionExpira ||
+      u.tokenActivacionExpira < new Date()
+    ) {
       throw new NotFoundException('Invitación inválida o expirada');
+    }
+    return u;
+  }
+
+  // ── Recuperar contraseña ─────────────────────────────────────────────────
+  // Manda el link de recuperación si el correo existe. Responde {ok:true}
+  // siempre, exista o no la cuenta — no hay forma de distinguir desde afuera
+  // si un correo está registrado (evita enumeración de cuentas).
+  async recuperar(correo: string) {
+    const u = await this.findByCorreo(correo);
+    if (u) {
+      const token = randomBytes(32).toString('hex');
+      const expira = new Date(
+        Date.now() + HORAS_VALIDEZ_RESET * 60 * 60 * 1000,
+      );
+      await this.prisma.usuario.update({
+        where: { id: u.id },
+        data: { tokenReset: token, tokenResetExpira: expira },
+      });
+      const base =
+        this.config.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
+      await this.correos.recuperarPassword(
+        u.correo,
+        u.nombre,
+        `${base}/restablecer/${token}`,
+      );
+    }
+    return { ok: true };
+  }
+
+  // Datos mínimos para la pantalla de restablecer (a quién va dirigida).
+  async datosReset(token: string) {
+    const u = await this.buscarPorTokenResetValido(token);
+    return { nombre: u.nombre, correo: u.correo };
+  }
+
+  // El cliente define una contraseña nueva con el token; el token queda inutilizado.
+  async restablecer(token: string, password: string) {
+    const u = await this.buscarPorTokenResetValido(token);
+    const passwordHash = await bcrypt.hash(password, 10);
+    await this.prisma.usuario.update({
+      where: { id: u.id },
+      data: {
+        passwordHash,
+        tokenReset: null,
+        tokenResetExpira: null,
+      },
+    });
+    return { ok: true };
+  }
+
+  private async buscarPorTokenResetValido(token: string) {
+    const u = await this.prisma.usuario.findUnique({
+      where: { tokenReset: token },
+    });
+    if (!u || !u.tokenResetExpira || u.tokenResetExpira < new Date()) {
+      throw new NotFoundException(
+        'El enlace para restablecer la contraseña no es válido o expiró',
+      );
     }
     return u;
   }

@@ -272,6 +272,11 @@ model Usuario {
   // Invitación: token de un solo uso para que el cliente fije su contraseña.
   tokenActivacion       String?   @unique
   tokenActivacionExpira DateTime?
+  // Recuperar contraseña: token de un solo uso, separado del de invitación
+  // (vence en 1h, no en 7 días) para no mezclar la semántica de "alta de
+  // cuenta" con la de "olvidé mi contraseña".
+  tokenReset       String?   @unique
+  tokenResetExpira DateTime?
   createdAt       DateTime      @default(now())
 
   @@map("usuarios")

@@ -4,6 +4,8 @@ import { UsuariosService } from './usuarios.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
 import { InvitarUsuarioDto } from './dto/invitar-usuario.dto';
 import { ActivarUsuarioDto } from './dto/activar-usuario.dto';
+import { RecuperarPasswordDto } from './dto/recuperar-password.dto';
+import { RestablecerPasswordDto } from './dto/restablecer-password.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -45,5 +47,25 @@ export class ActivacionController {
   @Post('activar')
   activar(@Body() dto: ActivarUsuarioDto) {
     return this.usuariosService.activar(dto.token, dto.password);
+  }
+
+  // Recuperar contraseña: dispara un correo a una dirección arbitraria,
+  // límite más estricto que activación (mismo nivel que POST /empresas).
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Post('recuperar')
+  recuperar(@Body() dto: RecuperarPasswordDto) {
+    return this.usuariosService.recuperar(dto.correo);
+  }
+
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @Get('reset/:token')
+  datosReset(@Param('token') token: string) {
+    return this.usuariosService.datosReset(token);
+  }
+
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @Post('restablecer')
+  restablecer(@Body() dto: RestablecerPasswordDto) {
+    return this.usuariosService.restablecer(dto.token, dto.password);
   }
 }

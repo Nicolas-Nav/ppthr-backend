@@ -77,7 +77,10 @@ export class CorreosService {
       ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border:1px solid ${LINE};border-radius:12px;overflow:hidden;">
            ${tabla
              .map(
-               (fila, i) => `<tr style="${i % 2 === 1 ? `background:${PAPER};` : ''}">
+               (
+                 fila,
+                 i,
+               ) => `<tr style="${i % 2 === 1 ? `background:${PAPER};` : ''}">
                  <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:${MUTED};white-space:nowrap;vertical-align:top;">${fila.label}</td>
                  <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:${INK};">${fila.valor}</td>
                </tr>`,
@@ -184,7 +187,10 @@ export class CorreosService {
           { label: 'Fecha', valor: fecha },
         ],
         cta: frontendUrl
-          ? { texto: 'Ver ficha en el panel', url: `${frontendUrl}/empresas/${empresa.id}` }
+          ? {
+              texto: 'Ver ficha en el panel',
+              url: `${frontendUrl}/empresas/${empresa.id}`,
+            }
           : undefined,
       }),
     });
@@ -211,6 +217,31 @@ export class CorreosService {
           'Por tu seguridad, solo tú conocerás la contraseña. El enlace vence en 7 días.',
         ],
         cta: { texto: 'Definir mi contraseña', url },
+      }),
+    });
+  }
+
+  // Recuperar contraseña: link para que el cliente defina una contraseña
+  // nueva. El enlace vence en 1h (ver UsuariosService.recuperar()).
+  async recuperarPassword(
+    correo: string,
+    nombre: string,
+    url: string,
+  ): Promise<void> {
+    const titulo = 'Recupera tu contraseña · PPT HR Solutions';
+    await this.enviar({
+      to: correo,
+      subject: 'Recupera tu contraseña · PPT HR Solutions',
+      text: `Hola ${nombre}, para definir una nueva contraseña entra a: ${url}`,
+      html: this.plantilla({
+        titulo,
+        preheader: 'Define una nueva contraseña para tu cuenta.',
+        parrafos: [
+          `Hola <strong>${nombre}</strong>,`,
+          'Recibimos una solicitud para restablecer la contraseña de tu cuenta. Si fuiste tú, define una nueva con el botón de abajo.',
+          'Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando. El enlace vence en 1 hora.',
+        ],
+        cta: { texto: 'Definir nueva contraseña', url },
       }),
     });
   }
@@ -246,7 +277,10 @@ export class CorreosService {
           'La solicitud quedó registrada en estado <strong>Solicitado</strong>. Revísala en el panel para confirmarla y coordinar el pago.',
         ],
         cta: frontendUrl
-          ? { texto: 'Ver ficha en el panel', url: `${frontendUrl}/empresas/${empresaId}` }
+          ? {
+              texto: 'Ver ficha en el panel',
+              url: `${frontendUrl}/empresas/${empresaId}`,
+            }
           : undefined,
       }),
     });
@@ -346,7 +380,10 @@ export class CorreosService {
           `Por nuestra <strong>política de retención de datos</strong> (Ley 21.719), tu diagnóstico y tus datos de contacto se eliminarán el <strong>${fecha}</strong> (en ${diasRestantes} ${plural}).`,
           'Si quieres conservarlos o retomar tu diagnóstico, solo tienes que escribirnos antes de esa fecha.',
         ],
-        cta: { texto: 'Escribir a contacto@ppthr.cl', url: 'mailto:contacto@ppthr.cl' },
+        cta: {
+          texto: 'Escribir a contacto@ppthr.cl',
+          url: 'mailto:contacto@ppthr.cl',
+        },
       }),
     });
   }
@@ -379,7 +416,9 @@ export class CorreosService {
           `Hola <strong>${empresaNombre}</strong>, tu <strong>${nombreTipo}</strong> ya está disponible.`,
           'Lo encontrarás adjunto a este correo. También puedes verlo y descargarlo cuando quieras desde Mis Informes, en tu Suite.',
         ],
-        cta: urlSuite ? { texto: 'Ir a Mis Informes', url: urlSuite } : undefined,
+        cta: urlSuite
+          ? { texto: 'Ir a Mis Informes', url: urlSuite }
+          : undefined,
       }),
       attachments: [archivo],
     });
