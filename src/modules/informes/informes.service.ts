@@ -62,7 +62,12 @@ export class InformesService {
     try {
       const texto = this.claudeService.extraerTexto(respuesta);
       contenidoJson = JSON.parse(texto) as Prisma.InputJsonValue;
-    } catch {
+    } catch (error) {
+      // Deja rastro de la causa real (ej. stop_reason "max_tokens" = se cortó
+      // a mitad de una string) para no tener que reproducirlo a ciegas.
+      this.logger.warn(
+        `Informe ${tipo} del diagnóstico ${diagnosticoId}: la respuesta de Claude no es JSON válido (stop_reason=${respuesta.stop_reason}, error=${error instanceof Error ? error.message : error})`,
+      );
       throw new InternalServerErrorException(
         'La respuesta de Claude no es JSON válido',
       );
