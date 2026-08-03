@@ -8,7 +8,10 @@ import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 
-type ValoresRelleno = { escala?: number; legal?: 'CUMPLE' | 'NO_CUMPLE' | 'NA' };
+type ValoresRelleno = {
+  escala?: number;
+  legal?: 'CUMPLE' | 'NO_CUMPLE' | 'NA';
+};
 interface PreguntaProgreso {
   id: number;
   tipoRespuesta: 'ESCALA_1_5' | 'CUMPLIMIENTO' | 'FACTUAL';
@@ -84,7 +87,7 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
 
   const adminCorreo = 'admin-flujo-smoke@ppthr.cl';
   const empresaCorreo = 'qa-flujo@smoketest.cl';
-  const passwordCliente = 'clave-del-cliente-1';
+  const passwordCliente = 'Clave-del-cliente-1';
 
   const claudeMock = {
     generarInforme: jest.fn().mockResolvedValue({
@@ -185,7 +188,10 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     const fin = await request(app.getHttpServer())
       .post(`/encuestas/${diagnosticoToken}/finalizar`)
       .expect(201);
-    const body = fin.body as { estado: string; madurezGlobalPct: number | null };
+    const body = fin.body as {
+      estado: string;
+      madurezGlobalPct: number | null;
+    };
     expect(body.estado).toBe('COMPLETADO');
     expect(body.madurezGlobalPct).not.toBeNull();
   }, 180000);
@@ -256,8 +262,8 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
       empresa: { diagnosticos: { estado: string }[] };
     };
     expect(body.razonSocial).toBe('Smoke Flujo Completo SpA');
-    expect(body.empresa.diagnosticos.some((d) => d.estado === 'COMPLETADO')).toBe(
-      true,
-    );
+    expect(
+      body.empresa.diagnosticos.some((d) => d.estado === 'COMPLETADO'),
+    ).toBe(true);
   });
 });

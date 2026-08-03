@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
+import { PasswordFuerte } from '../../../common/validators/password-fuerte.decorator';
 
 // El cliente define su contraseña con el token recibido por correo.
 export class ActivarUsuarioDto {
@@ -6,7 +7,6 @@ export class ActivarUsuarioDto {
   @IsNotEmpty()
   token!: string;
 
-  @IsString()
-  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
+  @PasswordFuerte()
   password!: string;
 }

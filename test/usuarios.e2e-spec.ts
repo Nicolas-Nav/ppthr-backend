@@ -81,7 +81,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Sin Token',
         correo: 'sin-token-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'ADMIN',
       })
       .expect(401);
@@ -94,7 +94,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Admin Smoke',
         correo: 'admin-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'ADMIN',
       })
       .expect(201);
@@ -111,7 +111,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'X',
         correo: 'x-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'ADMIN',
         clienteSuiteId,
       })
@@ -125,7 +125,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Y',
         correo: 'y-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'EMPRESA',
       })
       .expect(400);
@@ -138,7 +138,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Empresa Smoke',
         correo: 'empresa-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'EMPRESA',
         clienteSuiteId,
       })
@@ -154,7 +154,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Duplicado',
         correo: 'admin-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'ADMIN',
       })
       .expect(400);
@@ -163,7 +163,7 @@ describe('Usuarios (e2e)', () => {
   it('hace login con el usuario recién creado y devuelve accessToken', async () => {
     const res = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ correo: 'admin-smoke@ppthr.cl', password: 'password123' })
+      .send({ correo: 'admin-smoke@ppthr.cl', password: 'Password123' })
       .expect(201);
     const body = res.body as { accessToken: string };
     expect(body.accessToken).toBeDefined();
@@ -179,7 +179,7 @@ describe('Usuarios (e2e)', () => {
   it('rechaza crear usuario con un token de rol EMPRESA (no ADMIN)', async () => {
     const empresaToken = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'password123' })
+      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'Password123' })
       .then((res) => (res.body as { accessToken: string }).accessToken);
 
     await request(app.getHttpServer())
@@ -188,7 +188,7 @@ describe('Usuarios (e2e)', () => {
       .send({
         nombre: 'Otro',
         correo: 'otro-smoke@ppthr.cl',
-        password: 'password123',
+        password: 'Password123',
         rol: 'ADMIN',
       })
       .expect(403);

@@ -127,12 +127,12 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/usuarios/activar')
-      .send({ token, password: 'clave-cliente-1' })
+      .send({ token, password: 'Clave-cliente-1' })
       .expect(201);
 
     const login = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ correo: empresaCorreo, password: 'clave-cliente-1' })
+      .send({ correo: empresaCorreo, password: 'Clave-cliente-1' })
       .expect(201);
     expect((login.body as { accessToken: string }).accessToken).toBeDefined();
   });
