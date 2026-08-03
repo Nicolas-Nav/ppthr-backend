@@ -114,14 +114,24 @@ Se **retiró** el modo libre por token (`GET/PUT /marco-estrategico/libre/:token
 
 `POST /usuarios` crea usuarios (`ADMIN` o `EMPRESA`). Un `ADMIN` no puede tener `clienteSuiteId`; un `EMPRESA` lo requiere (queda ligado a su `ClienteSuite`) — ambos casos fallan con 400 si no se cumple. Rechaza correo duplicado. La contraseña se guarda hasheada (`bcrypt`) y la respuesta nunca incluye `passwordHash`. Login vía `POST /auth/login`.
 
+**Contraseña fuerte:** el decorator compartido `@PasswordFuerte` (`src/common/validators/password-fuerte.decorator.ts`) exige mínimo 8 caracteres, una mayúscula, una minúscula y un número (sin símbolo). Se aplica en `CrearUsuarioDto`, `ActivarUsuarioDto` y `RestablecerPasswordDto` — las tres rutas por las que puede fijarse una contraseña. El equivalente en el frontend vive en `src/lib/password.ts` (mismo regex, para el checklist en vivo).
+
 ### Cuenta por invitación (A2, opción B — Ley 21.719)
 
 El admin no crea contraseñas: invita, y el propio cliente define su clave. `Usuario.passwordHash` es opcional (nulo hasta activar) + `tokenActivacion`/`tokenActivacionExpira`.
 
 - `POST /usuarios/invitar` (ADMIN) — recibe `{ clienteSuiteId }`. Crea el `Usuario` EMPRESA **sin contraseña**, con un token de un solo uso (7 días), tomando correo/nombre del `ClienteSuite`, y envía el correo con el link `/activar/:token`. Si la cuenta ya está activa, 400; si hay una invitación pendiente, renueva el token.
 - `GET /usuarios/activacion/:token` (público) — devuelve `{ nombre, correo }` para la pantalla de activación (404 si el token es inválido/expiró).
-- `POST /usuarios/activar` (público) — `{ token, password }` (mín. 8): fija la contraseña e inutiliza el token.
+- `POST /usuarios/activar` (público) — `{ token, password }`: fija la contraseña e inutiliza el token.
 - `POST /auth/login` rechaza con 401 una cuenta invitada pero **aún no activada** (sin `passwordHash`).
+
+### Recuperar contraseña
+
+Mismo mecanismo que la invitación (token de un solo uso por correo), pero con columnas propias — `Usuario.tokenReset`/`tokenResetExpira`, separadas de `tokenActivacion` para no mezclar la semántica de "alta de cuenta" con la de "olvidé mi contraseña" — y un vencimiento mucho más corto (1h en vez de 7 días).
+
+- `POST /usuarios/recuperar` (público) — `{ correo }`. Si existe un `Usuario` con ese correo, genera el token y manda el correo con el link `/restablecer/:token`; **si no existe, responde igual `{ ok: true }` sin mandar nada** — no hay forma de distinguir desde afuera si un correo está registrado (evita enumeración de cuentas). Aplica tanto a cuentas EMPRESA como ADMIN.
+- `GET /usuarios/reset/:token` (público) — devuelve `{ nombre, correo }` para la pantalla de restablecer (404 si el token es inválido/expiró).
+- `POST /usuarios/restablecer` (público) — `{ token, password }`: fija la contraseña nueva e inutiliza el token.
 
 ## Preguntas: escalas, factuales y gates
 
@@ -169,7 +179,7 @@ El Informe Ejecutivo también se descarga desde la página de Resultados (sin lo
 
 - **Global:** 100 req/min.
 - **`POST /auth/login`:** 10/min — fuerza bruta de contraseñas.
-- **`POST /empresas`** y **`POST /solicitudes/publica`:** 5/min — spam (endpoints públicos).
+- **`POST /empresas`**, **`POST /solicitudes/publica`** y **`POST /usuarios/recuperar`:** 5/min — spam (endpoints públicos; el de recuperar contraseña dispara un correo a una dirección arbitraria).
 - **Encuesta exenta (`@SkipThrottle`):** `GET /encuestas/:token`, `POST /encuestas/:token/respuestas` y `GET .../progreso`. Responder el diagnóstico son ~194 `POST` (uno por pregunta) en pocos minutos; con el límite global se cortaba a mitad con 429 y `finalizar` fallaba. Va protegido por el token del diagnóstico. `iniciar`/`finalizar` sí quedan bajo el límite global.
 
 Al superar el límite responde **429 Too Many Requests**. Los límites por endpoint van con `@Throttle({ default: { ttl, limit } })`.
