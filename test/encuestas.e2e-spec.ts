@@ -613,9 +613,10 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
         gateValores: { has: 'no_cumple' },
       },
     });
-    // Las 4 preguntas de RIOHS depositado/copia firmada/actualizado Ley
-    // Karin/procedimiento de investigación dependen de esta.
-    expect(dependientes.length).toBe(4);
+    // RIOHS depositado/copia firmada/actualizado Ley Karin/procedimiento de
+    // investigación + el procedimiento de reclamo por igualdad de
+    // remuneraciones (pregunta 56, agregada después) dependen de esta.
+    expect(dependientes.length).toBe(5);
     const minEsperado = dependientes.reduce(
       (s, p) => s + (p.multaUtmMin ?? 0),
       0,

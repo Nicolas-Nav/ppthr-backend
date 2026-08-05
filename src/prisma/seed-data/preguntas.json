@@ -500,7 +500,13 @@
         "pregunta": "¿El Reglamento Interno contiene el procedimiento de reclamo por igualdad de remuneraciones entre hombres y mujeres? (Ley 20.348, Art. 62 bis CT)",
         "multa_utm": "5-20",
         "art": "Ley 20.348 / Art. 62 bis CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "gate": {
+          "q": 18,
+          "hide": [
+            "no_cumple"
+          ]
+        }
       },
       {
         "num": 2,
