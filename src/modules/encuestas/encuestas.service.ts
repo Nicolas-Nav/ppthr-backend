@@ -490,6 +490,18 @@ export class EncuestasService {
     );
   }
 
+  // Estado liviano del Informe Ejecutivo: solo confirma si ya existe la fila
+  // (sin renderizar el PDF, que es lo caro) — para que el frontend haga
+  // polling mientras se genera en segundo plano tras finalizar().
+  async estadoEjecutivo(token: string): Promise<{ listo: boolean }> {
+    const diagnostico = await this.getDiagnosticoPorToken(token);
+    const informe = await this.prisma.informeGenerado.findFirst({
+      where: { diagnosticoId: diagnostico.id, tipo: 'EJECUTIVO' },
+      select: { id: true },
+    });
+    return { listo: !!informe };
+  }
+
   // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token del
   // diagnóstico (igual que el resto de /encuestas/:token/*). La usa el botón de
   // descarga en la página de Resultados. El Ejecutivo es gratuito.

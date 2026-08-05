@@ -49,6 +49,15 @@ export class EncuestasController {
     return this.encuestasService.finalizar(token);
   }
 
+  // Estado liviano (sin renderizar el PDF) para que el frontend haga polling
+  // mientras el Informe Ejecutivo se genera en segundo plano tras finalizar
+  // (ver EncuestasService.generarInformeYAvisar). Puede pollearse seguido.
+  @SkipThrottle()
+  @Get(':token/informe-ejecutivo/estado')
+  estadoInformeEjecutivo(@Param('token') token: string) {
+    return this.encuestasService.estadoEjecutivo(token);
+  }
+
   // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token (la
   // usa el botón en la página de Resultados). El Ejecutivo es gratuito.
   @Get(':token/informe-ejecutivo')
