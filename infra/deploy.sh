@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # ── Config (ajusta) ─────────────────────────────────────────────────────────
-PROJECT_ID="ppthr-prod"
+PROJECT_ID="ppt-hr-mvp"
 REGION="southamerica-west1"
 REPO="ppthr"
 BACKEND_DIR="$(cd "$(dirname "$0")/../.." && pwd)/ppthr-backend"
