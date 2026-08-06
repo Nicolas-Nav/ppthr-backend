@@ -94,7 +94,7 @@ npm run test:e2e      # smoke test del flujo de encuesta (ver abajo)
 
 ## Empresa (CRUD)
 
-`POST /empresas` es público (formulario de captación). El resto es solo ADMIN: `GET /empresas` (listado), `GET /empresas/:id` (detalle con diagnósticos/solicitudes/clienteSuite), `PATCH /empresas/:id` (actualización parcial) y `DELETE /empresas/:id`. El `DELETE` arrastra en transacción los diagnósticos de la empresa (con sus respuestas, resultados e informes) y sus solicitudes — pero **se bloquea con 400 si la empresa ya se convirtió en `ClienteSuite`** (un cliente que contrató no se borra por esta vía).
+`POST /empresas` es público (formulario de captación) y **crea también el diagnóstico inicial**, devolviéndolo en la misma respuesta (`{ ...empresa, diagnostico }`). Antes el formulario encadenaba un `POST /encuestas/iniciar?empresaId=N` que era público: cualquiera podía crear diagnósticos a nombre de empresas ajenas y dispararles el correo con el link de continuación. Como acá la empresa es la que se acaba de crear en la misma petición, no hay id que falsear, y la ruta ya está limitada a 5/min. El resto es solo ADMIN: `GET /empresas` (listado), `GET /empresas/:id` (detalle con diagnósticos/solicitudes/clienteSuite), `PATCH /empresas/:id` (actualización parcial) y `DELETE /empresas/:id`. El `DELETE` arrastra en transacción los diagnósticos de la empresa (con sus respuestas, resultados e informes) y sus solicitudes — pero **se bloquea con 400 si la empresa ya se convirtió en `ClienteSuite`** (un cliente que contrató no se borra por esta vía).
 
 ### Catálogos (sector / área de servicio / industria)
 
@@ -171,7 +171,9 @@ El Informe Ejecutivo también se descarga desde la página de Resultados (sin lo
 
 ## Auth y permisos
 
-`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y todo `/encuestas/*` quedan públicos (la encuesta usa el token de continuación como credencial, no JWT). `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId` (todo el módulo exige login), `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
+`JwtAuthGuard` + `RolesGuard` (`@Roles('ADMIN')`) ya están aplicados. `/auth/login`, `POST /empresas`, `GET /preguntas` y las rutas `/encuestas/:token/*` quedan públicas (la encuesta usa el token de continuación como credencial, no JWT).
+
+**Excepción: `POST /encuestas/iniciar` exige sesión.** Es la única ruta de `/encuestas` con `JwtAuthGuard`: la usa "Mi diagnóstico" en la Suite y deduce la empresa del `clienteSuiteId` del JWT, sin recibir ningún id. El botón "Rehacer diagnóstico" de Resultados (que no tiene sesión) usa en cambio `POST /encuestas/:token/rehacer`, autorizado por el token de un diagnóstico anterior de esa misma empresa. `POST /clientes-suite`, `POST /usuarios` y las acciones internas de `/informes` (generar/activar) son solo ADMIN. `GET/PUT /marco-estrategico/:clienteSuiteId` (todo el módulo exige login), `GET /clientes-suite/*` y `POST /informes/:id/descargar` son ADMIN o el usuario EMPRESA dueño del `clienteSuiteId` (si no coincide, 403). `descargar()` además revisa que Hoja de Ruta/Carta Gantt estén `ACTIVADO` (pagas) antes de servirlas a un EMPRESA.
 
 ### Rate limiting
 
