@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -7,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Pregunta, RespuestaDiagnostico } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { JwtPayload } from '../auth/jwt.strategy';
 import {
   InformesService,
   type ArchivoInforme,
@@ -47,6 +49,32 @@ export class EncuestasService {
     return this.prisma.diagnostico.findUniqueOrThrow({
       where: { id: diagnostico.id },
     });
+  }
+
+  // Diagnóstico nuevo para la empresa del cliente Suite con sesión. La empresa
+  // sale del JWT y no de un parámetro: así no queda ningún id que el cliente
+  // pueda cambiar para crear diagnósticos a nombre de otra empresa.
+  async iniciarParaSesion(user: JwtPayload) {
+    if (!user.clienteSuiteId) {
+      throw new ForbiddenException(
+        'La cuenta no está asociada a una empresa cliente.',
+      );
+    }
+    const clienteSuite = await this.prisma.clienteSuite.findUnique({
+      where: { id: user.clienteSuiteId },
+      select: { empresaId: true },
+    });
+    if (!clienteSuite) throw new NotFoundException('Cliente no encontrado');
+    return this.iniciar(clienteSuite.empresaId);
+  }
+
+  // Rehacer el diagnóstico de una empresa, autorizado por el token de uno
+  // anterior suyo (lo usa el botón "Rehacer diagnóstico" de Resultados, que es
+  // público): tener el token ya prueba acceso a esa empresa, igual que en el
+  // resto de las rutas :token de este controller.
+  async rehacer(token: string) {
+    const anterior = await this.getDiagnosticoPorToken(token);
+    return this.iniciar(anterior.empresaId);
   }
 
   private async getDiagnosticoPorToken(token: string) {

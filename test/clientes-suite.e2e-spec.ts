@@ -53,6 +53,9 @@ describe('Clientes Suite (e2e)', () => {
       await prisma.clienteSuite.deleteMany({ where: { id: clienteSuiteId } });
     }
     if (empresaId) {
+      // POST /empresas crea también el diagnóstico inicial, así que hay que
+      // borrarlo antes que la empresa (la FK no deja al revés).
+      await prisma.diagnostico.deleteMany({ where: { empresaId } });
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
     }
     await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });

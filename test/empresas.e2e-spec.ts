@@ -56,6 +56,9 @@ describe('Empresas CRUD (e2e)', () => {
       await prisma.clienteSuite.deleteMany({ where: { id: csId } });
     }
     for (const id of idsCreados) {
+      // POST /empresas crea también el diagnóstico inicial, así que hay que
+      // borrarlo antes que la empresa (la FK no deja al revés).
+      await prisma.diagnostico.deleteMany({ where: { empresaId: id } });
       await prisma.empresa.deleteMany({ where: { id } });
     }
     await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });

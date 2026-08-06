@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CorreosService } from '../correos/correos.service';
 import { CatalogosService } from '../catalogos/catalogos.service';
+import { EncuestasService } from '../encuestas/encuestas.service';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
@@ -17,6 +18,7 @@ export class EmpresasService {
     private readonly correosService: CorreosService,
     private readonly configService: ConfigService,
     private readonly catalogosService: CatalogosService,
+    private readonly encuestasService: EncuestasService,
   ) {}
 
   async create(dto: CreateEmpresaDto) {
@@ -51,7 +53,14 @@ export class EmpresasService {
       await this.correosService.avisoFormularioCompletado(adminEmail, empresa);
     }
 
-    return empresa;
+    // El diagnóstico se crea acá mismo (antes el formulario público llamaba
+    // después a POST /encuestas/iniciar?empresaId=N, que al ser público dejaba
+    // crear diagnósticos a nombre de cualquier empresa y dispararle el correo
+    // del link). Esta ruta ya está limitada a 5/min y la empresa es la que
+    // acaba de crearse en esta misma petición, así que no hay id que falsear.
+    const diagnostico = await this.encuestasService.iniciar(empresa.id);
+
+    return { ...empresa, diagnostico };
   }
 
   findAll() {

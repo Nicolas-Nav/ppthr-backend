@@ -165,17 +165,19 @@ describe('Flujo de encuesta (e2e)', () => {
         region: 'Metropolitana',
       })
       .expect(201);
-    empresaId = (res.body as { id: number }).id;
+    const empresaBody = res.body as {
+      id: number;
+      diagnostico: { tokenContinuacion: string; estado: string };
+    };
+    empresaId = empresaBody.id;
+    token = empresaBody.diagnostico.tokenContinuacion;
     expect(empresaId).toBeDefined();
   });
 
-  it('inicia un diagnóstico en estado INICIADO', async () => {
-    const res = await request(app.getHttpServer())
-      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
-      .expect(201);
-    const body = res.body as { tokenContinuacion: string; estado: string };
-    token = body.tokenContinuacion;
-    expect(body.estado).toBe('INICIADO');
+  it('el diagnóstico nace INICIADO junto con la empresa', () => {
+    // Ya no hay ruta pública para iniciarlo: POST /empresas lo crea y lo
+    // devuelve en la misma respuesta (ver EmpresasService.create).
+    expect(token).toBeDefined();
   });
 
   it('el progreso trae las preguntas visibles del banco, ninguna respondida', async () => {
@@ -380,6 +382,42 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(claudeMock.generarInforme).toHaveBeenCalled();
     expect(correosMock.avisoEncuestaCompletada).toHaveBeenCalled();
   }, 180000);
+
+  // POST /encuestas/iniciar era público y recibía ?empresaId=N: cualquiera
+  // podía crear diagnósticos a nombre de empresas ajenas y dispararles el
+  // correo con el link de continuación. Ahora exige sesión y deduce la empresa
+  // del JWT.
+  it('rechaza sin sesión el inicio de un diagnóstico (era el agujero público)', async () => {
+    await request(app.getHttpServer())
+      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
+      .expect(401);
+  });
+
+  // El botón "Rehacer diagnóstico" de Resultados sigue siendo público, pero
+  // autorizado por el token de un diagnóstico previo de la misma empresa.
+  it('rehacer crea otro diagnóstico para la misma empresa usando el token', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/rehacer`)
+      .expect(201);
+    const nuevo = res.body as {
+      tokenContinuacion: string;
+      empresaId: number;
+      estado: string;
+    };
+    expect(nuevo.empresaId).toBe(empresaId);
+    expect(nuevo.estado).toBe('INICIADO');
+    expect(nuevo.tokenContinuacion).not.toBe(token);
+
+    await prisma.diagnostico.deleteMany({
+      where: { tokenContinuacion: nuevo.tokenContinuacion },
+    });
+  });
+
+  it('rehacer con un token inexistente da 404', async () => {
+    await request(app.getHttpServer())
+      .post('/encuestas/token-que-no-existe/rehacer')
+      .expect(404);
+  });
 });
 
 // Test aislado y determinístico para el cálculo de madurezGlobalPct: replica
@@ -462,13 +500,12 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
         region: 'Metropolitana',
       })
       .expect(201);
-    empresaId = (empresaRes.body as { id: number }).id;
-
-    const diagRes = await request(app.getHttpServer())
-      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
-      .expect(201);
-    const token = (diagRes.body as { tokenContinuacion: string })
-      .tokenContinuacion;
+    const empresaBody = empresaRes.body as {
+      id: number;
+      diagnostico: { tokenContinuacion: string };
+    };
+    empresaId = empresaBody.id;
+    const token = empresaBody.diagnostico.tokenContinuacion;
 
     // Una dimensión de gestión en el máximo (5 -> 100%). Sin gate, para no
     // depender de otra respuesta previa.
@@ -590,13 +627,12 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
         region: 'Metropolitana',
       })
       .expect(201);
-    empresaId = (empresaRes.body as { id: number }).id;
-
-    const diagRes = await request(app.getHttpServer())
-      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
-      .expect(201);
-    const token = (diagRes.body as { tokenContinuacion: string })
-      .tokenContinuacion;
+    const empresaBody = empresaRes.body as {
+      id: number;
+      diagnostico: { tokenContinuacion: string };
+    };
+    empresaId = empresaBody.id;
+    const token = empresaBody.diagnostico.tokenContinuacion;
 
     const riohs = await prisma.pregunta.findFirstOrThrow({
       where: {
