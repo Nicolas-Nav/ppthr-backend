@@ -4,3 +4,6 @@ terraform.tfvars
 .terraform/
 .terraform.lock.hcl
 crash.log
+# Un plan guardado (terraform plan -out) trae los valores de las variables
+# sensibles en claro (db_password, jwt_secret, claude_api_key, smtp_pass).
+*.tfplan
