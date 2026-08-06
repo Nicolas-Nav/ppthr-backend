@@ -4,20 +4,36 @@ import {
   Get,
   Param,
   Post,
-  Query,
   StreamableFile,
+  UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { EncuestasService } from './encuestas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { JwtPayload } from '../auth/jwt.strategy';
 
 @Controller('encuestas')
 export class EncuestasController {
   constructor(private readonly encuestasService: EncuestasService) {}
 
+  // Diagnóstico nuevo para la empresa del cliente con sesión (lo usa "Mi
+  // diagnóstico" en la Suite). Antes esta ruta era pública y recibía
+  // ?empresaId=N, así que cualquiera podía crear diagnósticos a nombre de
+  // empresas ajenas y dispararles el correo con el link de continuación.
+  // Ahora la empresa se deduce del JWT y no viaja como parámetro.
+  @UseGuards(JwtAuthGuard)
   @Post('iniciar')
-  iniciar(@Query('empresaId') empresaId: number) {
-    return this.encuestasService.iniciar(Number(empresaId));
+  iniciar(@CurrentUser() user: JwtPayload) {
+    return this.encuestasService.iniciarParaSesion(user);
+  }
+
+  // Rehacer el diagnóstico: público como el resto de las rutas :token, pero
+  // autorizado por el token de un diagnóstico anterior de la misma empresa.
+  @Post(':token/rehacer')
+  rehacer(@Param('token') token: string) {
+    return this.encuestasService.rehacer(token);
   }
 
   // Responder el diagnóstico son muchas peticiones (una por pregunta, ~194) en

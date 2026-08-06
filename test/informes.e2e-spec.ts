@@ -237,6 +237,17 @@ describe('Informes (e2e)', () => {
       await prisma.clienteSuite.deleteMany({ where: { id: clienteSuiteId } });
     }
     if (empresaId) {
+      // Además del diagnóstico de la prueba, POST /empresas crea el inicial:
+      // se barren todos los de la empresa antes de borrarla (la FK no deja al
+      // revés).
+      const restantes = await prisma.diagnostico.findMany({
+        where: { empresaId },
+        select: { id: true },
+      });
+      await prisma.informeGenerado.deleteMany({
+        where: { diagnosticoId: { in: restantes.map((d) => d.id) } },
+      });
+      await prisma.diagnostico.deleteMany({ where: { empresaId } });
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
     }
     await prisma.usuario.deleteMany({ where: { correo: adminCorreo } });

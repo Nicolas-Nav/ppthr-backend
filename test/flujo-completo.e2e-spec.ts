@@ -172,17 +172,18 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
         region: 'Metropolitana',
       })
       .expect(201);
-    empresaId = (res.body as { id: number }).id;
+    const empresaBody = res.body as {
+      id: number;
+      diagnostico: { tokenContinuacion: string };
+    };
+    empresaId = empresaBody.id;
+    // El diagnóstico viene creado en la misma respuesta (ya no hay ruta
+    // pública POST /encuestas/iniciar).
+    diagnosticoToken = empresaBody.diagnostico.tokenContinuacion;
     expect(empresaId).toBeDefined();
   });
 
-  it('2. inicia y completa el diagnóstico de las 9 dimensiones', async () => {
-    const inicio = await request(app.getHttpServer())
-      .post(`/encuestas/iniciar?empresaId=${empresaId}`)
-      .expect(201);
-    diagnosticoToken = (inicio.body as { tokenContinuacion: string })
-      .tokenContinuacion;
-
+  it('2. completa el diagnóstico de las 9 dimensiones', async () => {
     await responderTodo(app, diagnosticoToken);
 
     const fin = await request(app.getHttpServer())
