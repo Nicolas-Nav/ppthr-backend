@@ -10,7 +10,10 @@ REGION="southamerica-west1"
 REPO="ppthr"
 BACKEND_DIR="$(cd "$(dirname "$0")/../.." && pwd)/ppthr-backend"
 FRONTEND_DIR="$(cd "$(dirname "$0")/../.." && pwd)/ppthr-frontend"
-API_DOMAIN="https://api.ppthr.cl"   # NEXT_PUBLIC_API_URL horneado en el frontend
+# NEXT_PUBLIC_API_URL horneado en el frontend. Si no se define por fuera, se
+# toma del output de Terraform (la URL *.run.app del backend), que es lo que
+# sirve mientras no haya dominio propio. Con dominio: API_DOMAIN=https://api.ppthr.cl ./deploy.sh
+API_DOMAIN="${API_DOMAIN:-$(terraform -chdir="$(dirname "$0")/terraform" output -raw backend_url)}"
 # ─────────────────────────────────────────────────────────────────────────────
 
 AR="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}"

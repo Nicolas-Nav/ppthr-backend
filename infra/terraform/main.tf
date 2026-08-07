@@ -193,6 +193,11 @@ locals {
     CLAUDE_API_KEY = var.claude_api_key
     SMTP_PASS      = var.smtp_pass
   }
+
+  # Origen público del frontend, para CORS_ORIGIN y FRONTEND_URL del backend.
+  # Con dominio propio usa ese; si no, la URL *.run.app que Cloud Run asigna al
+  # servicio de frontend (no hay ciclo: el frontend no referencia al backend).
+  frontend_url = var.domain_frontend != "" ? "https://${var.domain_frontend}" : google_cloud_run_v2_service.frontend.uri
 }
 
 # ── Secret Manager ──
@@ -296,13 +301,17 @@ resource "google_cloud_run_v2_service" "backend" {
         name  = "NODE_ENV"
         value = "production"
       }
+      # Sin dominio propio configurado, ambas caen en la URL *.run.app del
+      # frontend: así se puede desplegar y probar de verdad antes de tener el
+      # DNS listo (si quedaran vacías, el navegador bloquearía por CORS todas
+      # las llamadas a la API y la app se vería rota).
       env {
         name  = "CORS_ORIGIN"
-        value = var.domain_frontend != "" ? "https://${var.domain_frontend}" : ""
+        value = local.frontend_url
       }
       env {
         name  = "FRONTEND_URL"
-        value = var.domain_frontend != "" ? "https://${var.domain_frontend}" : ""
+        value = local.frontend_url
       }
       env {
         name  = "ADMIN_EMAIL"
