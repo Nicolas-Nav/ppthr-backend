@@ -21,6 +21,12 @@ provider "google" {
   region  = var.region
 }
 
+# Solo para armar la URL alternativa de Cloud Run (ver local.frontend_urls
+# más abajo) — el project_id ("ppt-hr-mvp") no alcanza, se necesita el número.
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
 locals {
   is_vm       = var.db_engine == "vm"
   is_cloudsql = var.db_engine == "cloudsql"
@@ -204,10 +210,19 @@ locals {
     SMTP_PASS      = var.smtp_pass
   }
 
-  # Origen público del frontend, para CORS_ORIGIN y FRONTEND_URL del backend.
-  # Con dominio propio usa ese; si no, la URL *.run.app que Cloud Run asigna al
-  # servicio de frontend (no hay ciclo: el frontend no referencia al backend).
+  # Origen público del frontend, para FRONTEND_URL del backend y para hornear
+  # NEXT_PUBLIC_API_URL en deploy.sh. Con dominio propio usa ese; si no, la URL
+  # *.run.app que Cloud Run asigna al servicio de frontend (no hay ciclo: el
+  # frontend no referencia al backend).
   frontend_url = var.domain_frontend != "" ? "https://${var.domain_frontend}" : google_cloud_run_v2_service.frontend.uri
+
+  # Cloud Run expone cada servicio bajo DOS formatos de URL *.run.app válidos
+  # a la vez (el "uri" de arriba, y este alternativo por número de proyecto) —
+  # cualquiera de los dos funciona para cargar la página. Sin dominio propio,
+  # CORS_ORIGIN tiene que aceptar ambos o las llamadas a la API fallan según
+  # cuál haya usado quien entró.
+  frontend_url_alt = "https://ppthr-frontend-${data.google_project.current.number}.${var.region}.run.app"
+  cors_origin      = var.domain_frontend != "" ? local.frontend_url : "${local.frontend_url},${local.frontend_url_alt}"
 }
 
 # ── Secret Manager ──
@@ -311,13 +326,15 @@ resource "google_cloud_run_v2_service" "backend" {
         name  = "NODE_ENV"
         value = "production"
       }
-      # Sin dominio propio configurado, ambas caen en la URL *.run.app del
+      # Sin dominio propio configurado, ambas caen en la(s) URL *.run.app del
       # frontend: así se puede desplegar y probar de verdad antes de tener el
       # DNS listo (si quedaran vacías, el navegador bloquearía por CORS todas
-      # las llamadas a la API y la app se vería rota).
+      # las llamadas a la API y la app se vería rota). CORS_ORIGIN lleva las
+      # dos variantes de URL que Cloud Run le asigna al mismo servicio (ver
+      # local.cors_origin) para que no importe cuál use quien entra.
       env {
         name  = "CORS_ORIGIN"
-        value = local.frontend_url
+        value = local.cors_origin
       }
       env {
         name  = "FRONTEND_URL"

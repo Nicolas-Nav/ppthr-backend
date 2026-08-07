@@ -30,7 +30,7 @@ async function bootstrap() {
     next();
   });
 
-  app.enableCors({ origin: configService.get<string>('app.corsOrigin') });
+  app.enableCors({ origin: configService.get<string[]>('app.corsOrigin') });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new LoggingInterceptor());
