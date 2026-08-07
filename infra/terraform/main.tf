@@ -143,6 +143,10 @@ resource "google_sql_database_instance" "pg" {
   depends_on       = [google_project_service.apis]
 
   settings {
+    # ENTERPRISE explícito: las instancias nuevas nacen ENTERPRISE_PLUS, que
+    # rechaza los tiers compartidos baratos (db-f1-micro) y obliga a los
+    # db-perf-optimized-*, mucho más caros de lo que necesita el MVP.
+    edition           = "ENTERPRISE"
     tier              = var.db_tier
     availability_type = "ZONAL"
     disk_size         = 10
