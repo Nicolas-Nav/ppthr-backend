@@ -6,8 +6,14 @@ terraform {
       version = "~> 6.0"
     }
   }
-  # Recomendado: guardar el state en un bucket GCS (contiene secretos).
-  # backend "gcs" { bucket = "ppthr-tfstate" prefix = "prod" }
+  # El state va a un bucket GCS privado, no al disco: contiene en claro la
+  # db_password y el jwt_secret. El bucket tiene versionado (permite recuperar
+  # un state corrupto o borrado por error), acceso público bloqueado y está en
+  # Santiago, igual que el resto de la infra.
+  backend "gcs" {
+    bucket = "ppthr-tfstate"
+    prefix = "prod"
+  }
 }
 
 provider "google" {
