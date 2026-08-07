@@ -8,3 +8,4 @@ node_modules
 /coverage
 *.log
 /diagnostico.html
+infra/.bin/
