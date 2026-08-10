@@ -8,6 +8,10 @@ const UTM_CLP_REFERENCIA = 71649;
 // La UTM la fija el SII una vez al mes: 12h de caché evita golpear la API
 // externa en cada carga de encuesta/resultados sin volverse desactualizado.
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+// Si terminamos usando el valor de referencia (falló el fetch), reintentamos
+// mucho antes que las 12h normales — un timeout de cold start en Cloud Run es
+// transitorio, no tiene sentido quedarse en "referencia" medio día por eso.
+const CACHE_TTL_REFERENCIA_MS = 5 * 60 * 1000;
 
 export interface EstadoUtm {
   utmClp: number;
@@ -21,16 +25,21 @@ export class ConfiguracionService {
   private cache: EstadoUtm | null = null;
 
   async obtenerUtm(forzar = false): Promise<EstadoUtm> {
+    const ttl =
+      this.cache?.fuente === 'referencia'
+        ? CACHE_TTL_REFERENCIA_MS
+        : CACHE_TTL_MS;
     const vencida =
-      !this.cache ||
-      Date.now() - this.cache.actualizadoEn.getTime() > CACHE_TTL_MS;
+      !this.cache || Date.now() - this.cache.actualizadoEn.getTime() > ttl;
     if (!forzar && !vencida) return this.cache!;
 
     try {
-      // Timeout corto: esto se llama desde flujos que no deben quedar
-      // colgados esperando una API externa (ej. activar() de un informe).
+      // No tan corto: un cold start de Cloud Run (contenedor recién
+      // arrancado) puede tardar unos segundos extra en salir a internet la
+      // primera vez, y con 3s alcanzaba a ganarle. Igual queda acotado para
+      // no colgar los flujos que llaman esto (ej. activar() de un informe).
       const res = await fetch('https://mindicador.cl/api/utm', {
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { serie?: { valor: number }[] };
