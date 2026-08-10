@@ -349,7 +349,7 @@ export async function renderPptx(
     s3.addText(
       [
         { text: `${s.dimension}\n`, options: { fontSize: 8, bold: true } },
-        { text: `${s.porcentaje.toFixed(0)}%`, options: { fontSize: 13, bold: true } },
+        { text: `${Math.round(s.porcentaje)}%`, options: { fontSize: 13, bold: true } },
       ],
       { x: colX(idx) + 0.06, y: stackY[idx], w: colW - 0.12, h: 0.78, align: 'center', valign: 'middle', color: cNavy },
     );
