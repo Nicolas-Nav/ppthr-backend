@@ -96,14 +96,46 @@ Para exportar primero desde Aiven: `pg_dump "$AIVEN_DATABASE_URL" -Fc -f ppthr.d
 
 ## 5. Publicar y desplegar las apps
 
+**En cada release, un solo comando:**
+
 ```bash
 cd ppthr-backend/infra
-# Edita las variables del inicio de deploy.sh (PROJECT_ID, dominios) y:
-./deploy.sh
+./redeploy.sh
 ```
 
-Construye ambas imágenes, las sube a Artifact Registry y despliega nuevas
-revisiones en Cloud Run. **Vuelve a correr `./deploy.sh` en cada release.**
+Hace los 3 pasos en orden: `terraform apply` (infra) → **`prisma migrate deploy`**
+contra Cloud SQL (levanta el Auth Proxy solo, lo baja al terminar) → build,
+push y deploy de ambas imágenes.
+
+Las migraciones van **antes** de subir las imágenes a propósito: si el código
+nuevo llegara primero, se caería contra un schema viejo (una columna o un valor
+de enum que todavía no existe). `migrate deploy` solo aplica lo pendiente, así
+que es seguro correrlo siempre.
+
+> `./deploy.sh` por separado sigue existiendo si solo quieres re-subir las
+> imágenes sin tocar infra ni base.
+
+**Lo que `redeploy.sh` NO hace, a propósito:** los scripts puntuales de datos
+(`src/scripts/actualizar-preguntas-*.ts`). Son de una sola vez y corren a mano
+(ver abajo).
+
+### Scripts de datos puntuales
+
+Cuando un cambio necesita corregir preguntas ya cargadas (no se puede
+re-seedear: el seed borra y recrea, y hay diagnósticos que las referencian):
+
+```bash
+cd ppthr-backend/infra
+./.bin/cloud-sql-proxy.exe "$(cd terraform && terraform output -raw sql_connection_name)" --port 15432
+```
+
+Y en otra terminal, con la clave que está en `terraform/terraform.tfvars`:
+
+```bash
+cd ppthr-backend
+DATABASE_URL="postgresql://ppthr_app:<db_password>@localhost:15432/ppthr" \
+  npx ts-node src/scripts/<script>.ts
+```
 
 ---
 
