@@ -61,7 +61,8 @@ export class InformesService {
     let contenidoJson: Prisma.InputJsonValue;
     try {
       const texto = this.claudeService.extraerTexto(respuesta);
-      contenidoJson = JSON.parse(texto) as Prisma.InputJsonValue;
+      contenidoJson =
+        this.claudeService.parsearJsonInforme<Prisma.InputJsonValue>(texto);
     } catch (error) {
       // Deja rastro de la causa real (ej. stop_reason "max_tokens" = se cortó
       // a mitad de una string) para no tener que reproducirlo a ciegas.
@@ -386,11 +387,14 @@ export class InformesService {
         contacto: diagnostico.empresa.contacto,
         correo: diagnostico.empresa.correo,
       },
-      madurez_global_pct: diagnostico.madurezGlobalPct,
+      // Redondeados a entero antes de mandarlos: si le llegan con decimales,
+      // Claude los escribe tal cual en la narrativa ("42,50% de madurez") y
+      // el informe termina mostrando porcentajes con decimales.
+      madurez_global_pct: Math.round(Number(diagnostico.madurezGlobalPct ?? 0)),
       nivel_global: diagnostico.nivelGlobal,
       resultado_por_dimension: diagnostico.dimensionResultados.map((d) => ({
         dimension: d.dimension,
-        porcentaje: d.porcentaje,
+        porcentaje: Math.round(Number(d.porcentaje)),
         nivel: d.nivel,
       })),
       brechas,
@@ -419,13 +423,14 @@ export class InformesService {
         where: { diagnosticoId },
         orderBy: { porcentaje: 'desc' },
       }),
-      // Multa: brechas de dimensiones legales (respuesta CUMPLIMIENTO NO_CUMPLE)
-      // con tope de multa; se suma el máximo del rango, como en el Motor.
+      // Multa: brechas de dimensiones legales (NO_CUMPLE y PARCIAL — la
+      // obligación existe y está a medias, así que expone igual) con tope de
+      // multa; se suma el máximo del rango, como en el Motor.
       this.prisma.respuestaDiagnostico.findMany({
         where: {
           diagnosticoId,
           esBrecha: true,
-          valorCumplimiento: 'NO_CUMPLE',
+          valorCumplimiento: { in: ['NO_CUMPLE', 'PARCIAL'] },
           pregunta: { multaUtmMax: { not: null } },
         },
         include: { pregunta: { select: { multaUtmMax: true } } },

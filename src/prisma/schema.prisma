@@ -26,9 +26,16 @@ enum TipoRespuesta {
   FACTUAL // pregunta de perfil (no puntúa): booleana, selección o numérica
 }
 
+// PARCIAL y NA son distintos a propósito (pedido de Patricio, ago-2026):
+// PARCIAL cuenta igual que NO_CUMPLE (suma multa y es brecha) porque la
+// obligación existe y está a medias; NA es para preguntas que sencillamente
+// no aplican a esa empresa (sin subcontratistas, sin teletrabajo, menos de N
+// trabajadores) y no penaliza. Antes ambos compartían el valor NA, que se
+// excluía de todo — por eso "Parcial" no sumaba multa.
 enum ValorCumplimiento {
   CUMPLE
   NO_CUMPLE
+  PARCIAL
   NA
 }
 
@@ -157,6 +164,14 @@ model Pregunta {
   gravedad       String?
   multaUtmMin    Int?
   multaUtmMax    Int?
+
+  // Solo para tipoRespuesta = CUMPLIMIENTO: cuál es la tercera opción.
+  // false (por defecto) = "Parcial" (se guarda PARCIAL, suma multa y cuenta
+  // como brecha igual que No cumple: la obligación aplica y está a medias).
+  // true = "No aplica" (se guarda NA, no penaliza y suma como cumple en el %)
+  // para obligaciones que sencillamente no le aplican a la empresa: no
+  // subcontrata, no tiene teletrabajo, no llega al mínimo de trabajadores.
+  permiteNoAplica Boolean @default(false)
 
   // Preguntas de perfil (tipoRespuesta = FACTUAL): no puntúan, se usan para
   // dimensionar al cliente (ej. cargo que lidera RR.HH., dotación del área)

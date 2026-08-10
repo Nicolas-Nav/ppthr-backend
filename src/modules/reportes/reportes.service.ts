@@ -298,11 +298,20 @@ export class ReportesService {
     const brechasPorTamano = contar((b) => b.diagnostico.empresa.tamano);
 
     // Costo del desorden legal (E): suma de las multas máx. de las brechas
-    // legales "no cumple" con tope, × UTM.
+    // legales con tope, × UTM. Cuentan NO_CUMPLE y PARCIAL (la obligación
+    // existe y está a medias, expone igual); NA no, porque no le aplica.
+    const conMultaLegal = brechas.filter(
+      (b) =>
+        b.valorCumplimiento === 'NO_CUMPLE' ||
+        b.valorCumplimiento === 'PARCIAL',
+    );
+    // Para los gates solo sirve NO_CUMPLE: un OCULTAR_SI se dispara con
+    // "no_cumple", no con "parcial", así que con PARCIAL la dependiente sigue
+    // visible y se responde aparte (no hay multa implícita que sumar).
     const controlesNoCumple = brechas.filter(
       (b) => b.valorCumplimiento === 'NO_CUMPLE',
     );
-    const multaBrechasDirectas = controlesNoCumple.reduce(
+    const multaBrechasDirectas = conMultaLegal.reduce(
       (s, b) => s + (b.pregunta.multaUtmMax ?? 0),
       0,
     );
@@ -338,9 +347,7 @@ export class ReportesService {
 
     // E. Cumplimiento legal.
     const empresasConBrechaLegal = new Set(
-      brechas
-        .filter((b) => b.valorCumplimiento === 'NO_CUMPLE')
-        .map((b) => b.diagnostico.empresaId),
+      conMultaLegal.map((b) => b.diagnostico.empresaId),
     );
     const pctConBrechasLegales =
       empresasConCompletado > 0
@@ -350,8 +357,8 @@ export class ReportesService {
         : null;
     const temasLegales: Conteo[] = (() => {
       const m = new Map<string, number>();
-      for (const b of brechas) {
-        if (b.valorCumplimiento === 'NO_CUMPLE' && b.pregunta.subarea) {
+      for (const b of conMultaLegal) {
+        if (b.pregunta.subarea) {
           m.set(b.pregunta.subarea, (m.get(b.pregunta.subarea) ?? 0) + 1);
         }
       }

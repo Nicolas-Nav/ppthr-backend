@@ -192,9 +192,14 @@ export class EncuestasService {
       }
     }
 
+    // PARCIAL cuenta como brecha igual que NO_CUMPLE (la obligación existe y
+    // está a medias). NA no es brecha ni fortaleza: la obligación no le aplica
+    // a esa empresa, así que no es un logro que mostrarle como fortaleza —
+    // aunque para el % de la dimensión sí suma como cumple (ver finalizar()).
     const esBrecha =
       (dto.valorEscala !== undefined && dto.valorEscala <= 2) ||
-      dto.valorCumplimiento === 'NO_CUMPLE';
+      dto.valorCumplimiento === 'NO_CUMPLE' ||
+      dto.valorCumplimiento === 'PARCIAL';
     const esFortaleza =
       (dto.valorEscala !== undefined && dto.valorEscala >= 4) ||
       dto.valorCumplimiento === 'CUMPLE';
@@ -384,8 +389,11 @@ export class EncuestasService {
     const resultados = dimensiones.map((dimension) => {
       const delDimension = respuestas.filter((r) => r.dimension === dimension);
       const escala = delDimension.filter((r) => r.valorEscala !== null);
+      // NA ya no se excluye: cuenta como cumple (pedido de Patricio, ago-2026
+      // — "el no aplica no cuenta como negativo, es como la condición de
+      // Cumple"). PARCIAL sí entra y cuenta como incumplimiento.
       const cumplimiento = delDimension.filter(
-        (r) => r.valorCumplimiento !== null && r.valorCumplimiento !== 'NA',
+        (r) => r.valorCumplimiento !== null,
       );
       // La dimensión de Cumplimiento Legal es la única que usa valorCumplimiento
       // (equivale a isDTk() en el Motor original) — se excluye del promedio global.
@@ -399,7 +407,8 @@ export class EncuestasService {
         porcentaje = (promedio / 5) * 100;
       } else if (cumplimiento.length > 0) {
         const cumple = cumplimiento.filter(
-          (r) => r.valorCumplimiento === 'CUMPLE',
+          (r) =>
+            r.valorCumplimiento === 'CUMPLE' || r.valorCumplimiento === 'NA',
         ).length;
         porcentaje = (cumple / cumplimiento.length) * 100;
       }
