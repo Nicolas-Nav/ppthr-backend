@@ -17,6 +17,8 @@ interface ItemRaw {
   nota?: string;
   gate?: { q: number; show?: string[]; hide?: string[] };
   resp?: 'spn' | 'lik';
+  /** Cumplimiento Legal: tercera opción "No aplica" en vez de "Parcial". */
+  no_aplica?: true;
 }
 
 interface ModuloRaw {
@@ -113,6 +115,7 @@ async function main() {
           opciones: item.options?.map(limpiarEmojis) ?? [],
           hrkey: item.hrkey ?? null,
           nota: item.nota ? limpiarEmojis(item.nota) : null,
+          permiteNoAplica: item.no_aplica === true,
         },
       });
 

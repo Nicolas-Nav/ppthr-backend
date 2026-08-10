@@ -324,7 +324,8 @@
         "multa_utm": "1-5",
         "art": "DS 54 / Art. 66 Ley 16.744",
         "gravedad": "Grave",
-        "nota": "Obligatorio por ley (DS 54 / Ley 16.744): toda empresa, faena, sucursal o agencia con más de 25 trabajadores debe constituir un Comité Paritario de Higiene y Seguridad, integrado por 3 representantes de la empresa y 3 de los trabajadores (titulares), más 3 suplentes por cada parte."
+        "nota": "Obligatorio por ley (DS 54 / Ley 16.744): toda empresa, faena, sucursal o agencia con más de 25 trabajadores debe constituir un Comité Paritario de Higiene y Seguridad, integrado por 3 representantes de la empresa y 3 de los trabajadores (titulares), más 3 suplentes por cada parte.",
+        "no_aplica": true
       },
       {
         "num": 7,
@@ -340,7 +341,8 @@
         "pregunta": "¿Se respetan los permisos de maternidad (pre y postnatal) sin condicionarlos a permanencia o renovación?",
         "multa_utm": "14-150",
         "art": "Art. 194 CT / Art. 485 CT",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "no_aplica": true
       },
       {
         "num": 2,
@@ -356,7 +358,8 @@
         "pregunta": "¿Se cumple con el beneficio de sala cuna cuando corresponde (empresas con +20 trabajadoras)?",
         "multa_utm": "3-10",
         "art": "Art. 203 CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 4,
@@ -380,7 +383,8 @@
         "pregunta": "¿Se cumple la Ley de Inclusión Laboral (1% de trabajadores con discapacidad en empresas con +100 trab.)? (Ley 21.015)",
         "multa_utm": "2-60",
         "art": "Ley 21.015",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 3,
@@ -420,7 +424,8 @@
         "pregunta": "¿Existe un pacto de trabajo a distancia o teletrabajo por escrito para quienes lo realizan? (Art. 152 quáter G CT)",
         "multa_utm": "1-10",
         "art": "Ley 21.220 / Art. 152 quáter G CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 2,
@@ -428,7 +433,8 @@
         "pregunta": "¿El pacto de teletrabajo fue registrado en la Dirección del Trabajo dentro de los 15 días siguientes? (Art. 152 quáter O CT)",
         "multa_utm": "1-10",
         "art": "Ley 21.220 / Art. 152 quáter O CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 3,
@@ -452,7 +458,8 @@
         "pregunta": "¿La empresa exige a sus contratistas los certificados de cumplimiento laboral y previsional (F30 y F30-1)?",
         "multa_utm": "5-20",
         "art": "Art. 183-C CT / Ley 20.123",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 2,
@@ -460,7 +467,8 @@
         "pregunta": "¿Ejerce el derecho a información y retención para limitar su responsabilidad a subsidiaria y no solidaria?",
         "multa_utm": "variable",
         "art": "Art. 183-D CT / Ley 20.123",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 3,
@@ -468,7 +476,8 @@
         "pregunta": "¿Vela por la seguridad y salud de los trabajadores subcontratados que operan en sus dependencias? (Art. 66 bis Ley 16.744)",
         "multa_utm": "1-60",
         "art": "Art. 66 bis Ley 16.744 / DS 76",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "no_aplica": true
       },
       {
         "num": 1,
@@ -522,7 +531,8 @@
         "pregunta": "¿Se paga correctamente la semana corrida a los trabajadores con remuneración variable o diaria? (Art. 45 CT)",
         "multa_utm": "1-10",
         "art": "Art. 45 CT",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 1,
@@ -530,7 +540,8 @@
         "pregunta": "¿Realiza la comunicación electrónica anual de la Ley de Inclusión en Mi DT (antes del 31 de enero) y cuenta con gestor de inclusión certificado? (empresas 100+)",
         "multa_utm": "variable",
         "art": "Ley 21.015 / Ley 21.690 / Art. 157 sexies CT",
-        "gravedad": "Gravísima"
+        "gravedad": "Gravísima",
+        "no_aplica": true
       },
       {
         "num": 1,
@@ -570,7 +581,8 @@
         "pregunta": "¿Se aplica el cuestionario de riesgo psicosocial CEAL-SM/SUSESO y existe un Comité de Aplicación? (obligatorio desde 10 trabajadores)",
         "multa_utm": "1-60",
         "art": "Protocolo CEAL-SM/SUSESO / Ley 16.744",
-        "gravedad": "Grave"
+        "gravedad": "Grave",
+        "no_aplica": true
       },
       {
         "num": 2,
@@ -1677,7 +1689,7 @@
         "num": 3,
         "subarea": "Prevención de conflictos",
         "pregunta": "¿La empresa monitorea el clima de relaciones laborales?",
-        "resp": "lik"
+        "resp": "spn"
       },
       {
         "num": 4,
