@@ -53,6 +53,31 @@ export class ClaudeService {
     return bloqueTexto.text;
   }
 
+  /**
+   * Parsea el JSON de un informe tolerando los dos deslices típicos del modelo,
+   * que si no botan la generación entera (visto en producción: un informe real
+   * falló con `stop_reason=end_turn` y "Unexpected token ']'" por una coma de
+   * más antes del cierre):
+   *  1. envolver el JSON en un bloque ```json … ```
+   *  2. dejar una coma colgando antes de `}` o `]`
+   *
+   * Las comas se limpian recorriendo el texto y respetando las comillas, no con
+   * un reemplazo a lo bruto: una narrativa puede contener ",]" dentro de un
+   * string y no hay que tocarlo.
+   */
+  parsearJsonInforme<T>(texto: string): T {
+    const intentos = [texto, quitarCercaDeCodigo(texto)].map((t) => t.trim());
+    for (const intento of [...intentos, quitarComasColgantes(intentos[1])]) {
+      try {
+        return JSON.parse(intento) as T;
+      } catch {
+        // sigue con la siguiente variante
+      }
+    }
+    // Si ninguna funcionó, que reviente con el error real del texto original.
+    return JSON.parse(texto) as T;
+  }
+
   private getPromptSistema(tipo: TipoPromptInforme): string {
     switch (tipo) {
       case 'EJECUTIVO':
@@ -63,4 +88,50 @@ export class ClaudeService {
         return PROMPT_CARTA_GANTT;
     }
   }
+}
+
+/** Saca el ```json … ``` con el que a veces envuelve la respuesta. */
+function quitarCercaDeCodigo(texto: string): string {
+  const cerca = texto.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  return cerca ? cerca[1] : texto;
+}
+
+/**
+ * Quita las comas colgantes (`,` seguida de `}` o `]`). Recorre carácter a
+ * carácter llevando la cuenta de si va dentro de un string (y de los escapes),
+ * para no tocar una coma que sea parte del texto del informe.
+ */
+function quitarComasColgantes(texto: string): string {
+  let salida = '';
+  let dentroDeString = false;
+  let escapado = false;
+
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+
+    if (dentroDeString) {
+      salida += c;
+      if (escapado) escapado = false;
+      else if (c === '\\') escapado = true;
+      else if (c === '"') dentroDeString = false;
+      continue;
+    }
+
+    if (c === '"') {
+      dentroDeString = true;
+      salida += c;
+      continue;
+    }
+
+    if (c === ',') {
+      // Mira el siguiente carácter que no sea espacio: si cierra, sobra la coma.
+      let j = i + 1;
+      while (j < texto.length && /\s/.test(texto[j])) j++;
+      if (texto[j] === '}' || texto[j] === ']') continue;
+    }
+
+    salida += c;
+  }
+
+  return salida;
 }
