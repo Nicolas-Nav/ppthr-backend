@@ -7,6 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { limpiarEmpresa } from './utils/limpieza';
 
 type ValoresRelleno = {
   escala?: number;
@@ -97,6 +98,7 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     }),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+    parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
@@ -133,24 +135,7 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     if (clienteSuiteId) {
       await prisma.clienteSuite.deleteMany({ where: { id: clienteSuiteId } });
     }
-    if (empresaId) {
-      const diagnosticos = await prisma.diagnostico.findMany({
-        where: { empresaId },
-      });
-      const diagnosticoIds = diagnosticos.map((d) => d.id);
-      await prisma.informeGenerado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.respuestaDiagnostico.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.dimensionResultado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.solicitud.deleteMany({ where: { empresaId } });
-      await prisma.diagnostico.deleteMany({ where: { empresaId } });
-      await prisma.empresa.deleteMany({ where: { id: empresaId } });
-    }
+    await limpiarEmpresa(prisma, empresaId);
     await app.close();
   });
 

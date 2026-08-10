@@ -158,6 +158,7 @@ describe('Informes (e2e)', () => {
     })),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+    parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),

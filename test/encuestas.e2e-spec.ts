@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
+import { limpiarEmpresa } from './utils/limpieza';
 
 type ValoresRelleno = {
   escala?: number;
@@ -100,6 +101,7 @@ describe('Flujo de encuesta (e2e)', () => {
     }),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+    parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
@@ -127,23 +129,7 @@ describe('Flujo de encuesta (e2e)', () => {
   }, 15000);
 
   afterAll(async () => {
-    if (empresaId) {
-      const diagnosticos = await prisma.diagnostico.findMany({
-        where: { empresaId },
-      });
-      const diagnosticoIds = diagnosticos.map((d) => d.id);
-      await prisma.respuestaDiagnostico.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.dimensionResultado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.informeGenerado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.diagnostico.deleteMany({ where: { empresaId } });
-      await prisma.empresa.delete({ where: { id: empresaId } });
-    }
+    await limpiarEmpresa(prisma, empresaId);
     await app.close();
   });
 
@@ -196,11 +182,13 @@ describe('Flujo de encuesta (e2e)', () => {
   });
 
   it('rechaza guardar valorCumplimiento en una pregunta de escala 1-5', async () => {
-    // Sin gate, para no depender de otra respuesta ni interferir con el test de gates de más abajo.
+    // Sin gate, para no depender de otra respuesta ni interferir con el test
+    // de gates de más abajo. Sin fijar estiloEscala: el banco ya casi no usa
+    // UNO_A_CINCO (quedan 4 preguntas y las 4 tienen gate), y la validación
+    // "esta pregunta solo acepta valorEscala" aplica a los dos estilos.
     const pregunta = await prisma.pregunta.findFirstOrThrow({
       where: {
         tipoRespuesta: 'ESCALA_1_5',
-        estiloEscala: 'UNO_A_CINCO',
         preguntaCondicionId: null,
       },
     });
@@ -220,17 +208,53 @@ describe('Flujo de encuesta (e2e)', () => {
       .expect(400);
   });
 
+  // Pedido de Patricio (ago-2026): "Parcial" dejó de ser un alias de "No
+  // aplica". Ahora PARCIAL cuenta como incumplimiento (es brecha y suma
+  // multa) y NA no penaliza. Antes ambos se guardaban como NA y no sumaban.
+  it('PARCIAL en una pregunta legal cuenta como brecha; NA no', async () => {
+    const conParcial = await prisma.pregunta.findFirstOrThrow({
+      where: {
+        tipoRespuesta: 'CUMPLIMIENTO',
+        permiteNoAplica: false,
+        preguntaCondicionId: null,
+      },
+    });
+    const parcial = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: conParcial.id, valorCumplimiento: 'PARCIAL' })
+      .expect(201);
+    expect((parcial.body as { esBrecha: boolean }).esBrecha).toBe(true);
+    expect((parcial.body as { esFortaleza: boolean }).esFortaleza).toBe(false);
+
+    const conNoAplica = await prisma.pregunta.findFirstOrThrow({
+      where: {
+        tipoRespuesta: 'CUMPLIMIENTO',
+        permiteNoAplica: true,
+        preguntaCondicionId: null,
+      },
+    });
+    const na = await request(app.getHttpServer())
+      .post(`/encuestas/${token}/respuestas`)
+      .send({ preguntaId: conNoAplica.id, valorCumplimiento: 'NA' })
+      .expect(201);
+    expect((na.body as { esBrecha: boolean }).esBrecha).toBe(false);
+    expect((na.body as { esFortaleza: boolean }).esFortaleza).toBe(false);
+  });
+
   it('guarda una respuesta de escala válida y la marca como brecha', async () => {
+    // Igual que arriba: se toma una ESCALA_1_5 sin gate (hoy todas las que
+    // quedan sin gate son SI_PARCIAL_NO) y se manda 0, que es válido en los
+    // dos estilos y cae en el tramo de brecha (<= 2).
     const pregunta = await prisma.pregunta.findFirstOrThrow({
       where: {
         tipoRespuesta: 'ESCALA_1_5',
-        estiloEscala: 'UNO_A_CINCO',
+        estiloEscala: 'SI_PARCIAL_NO',
         preguntaCondicionId: null,
       },
     });
     const res = await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
-      .send({ preguntaId: pregunta.id, valorEscala: 1 })
+      .send({ preguntaId: pregunta.id, valorEscala: 0 })
       .expect(201);
     const body = res.body as { esBrecha: boolean };
     expect(body.esBrecha).toBe(true);
@@ -436,6 +460,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     }),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+    parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
@@ -462,23 +487,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
   }, 15000);
 
   afterAll(async () => {
-    if (empresaId) {
-      const diagnosticos = await prisma.diagnostico.findMany({
-        where: { empresaId },
-      });
-      const diagnosticoIds = diagnosticos.map((d) => d.id);
-      await prisma.respuestaDiagnostico.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.dimensionResultado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.informeGenerado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.diagnostico.deleteMany({ where: { empresaId } });
-      await prisma.empresa.delete({ where: { id: empresaId } });
-    }
+    await limpiarEmpresa(prisma, empresaId);
     await app.close();
   });
 
@@ -508,11 +517,11 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     const token = empresaBody.diagnostico.tokenContinuacion;
 
     // Una dimensión de gestión en el máximo (5 -> 100%). Sin gate, para no
-    // depender de otra respuesta previa.
+    // depender de otra respuesta previa. Sin fijar estiloEscala: 5 es el
+    // máximo válido en los dos estilos, y ya no quedan UNO_A_CINCO sin gate.
     const preguntaGestion = await prisma.pregunta.findFirstOrThrow({
       where: {
         tipoRespuesta: 'ESCALA_1_5',
-        estiloEscala: 'UNO_A_CINCO',
         preguntaCondicionId: null,
       },
     });
@@ -563,6 +572,7 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
     }),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
+    parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
   };
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
@@ -589,23 +599,7 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
   }, 15000);
 
   afterAll(async () => {
-    if (empresaId) {
-      const diagnosticos = await prisma.diagnostico.findMany({
-        where: { empresaId },
-      });
-      const diagnosticoIds = diagnosticos.map((d) => d.id);
-      await prisma.respuestaDiagnostico.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.dimensionResultado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.informeGenerado.deleteMany({
-        where: { diagnosticoId: { in: diagnosticoIds } },
-      });
-      await prisma.diagnostico.deleteMany({ where: { empresaId } });
-      await prisma.empresa.delete({ where: { id: empresaId } });
-    }
+    await limpiarEmpresa(prisma, empresaId);
     await app.close();
   });
 
