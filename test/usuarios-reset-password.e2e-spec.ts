@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
@@ -36,9 +37,7 @@ describe('Recuperar contraseña (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     // Crea el usuario directo por service (bypass del DTO, igual que el resto

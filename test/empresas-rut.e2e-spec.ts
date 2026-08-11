@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { limpiarEmpresa } from './utils/limpieza';
@@ -26,7 +27,11 @@ describe('Empresas · RUT (e2e)', () => {
   let empresaId: number | undefined;
   let clienteSuiteId: number | undefined;
 
-  function postEmpresa(rut: string, correo: string, razonSocial = 'Smoke RUT SpA') {
+  function postEmpresa(
+    rut: string,
+    correo: string,
+    razonSocial = 'Smoke RUT SpA',
+  ) {
     return request(app.getHttpServer()).post('/empresas').send({
       razonSocial,
       aceptoPrivacidad: true,
@@ -49,7 +54,7 @@ describe('Empresas · RUT (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
@@ -79,7 +84,10 @@ describe('Empresas · RUT (e2e)', () => {
   });
 
   it('rechaza texto que no es un RUT (400)', async () => {
-    const res = await postEmpresa('esto-no-es-un-rut', 'rut-texto@smoketest.cl');
+    const res = await postEmpresa(
+      'esto-no-es-un-rut',
+      'rut-texto@smoketest.cl',
+    );
     expect(res.status).toBe(400);
   });
 

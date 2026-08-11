@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { limpiarEmpresa, borrarEmpresaPorRut } from './utils/limpieza';
@@ -44,9 +45,7 @@ describe('Empresas CRUD (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     for (const rut of ['76.999.802-0', '76.999.803-9', '76.999.804-7']) {

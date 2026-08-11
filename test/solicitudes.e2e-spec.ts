@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
@@ -37,9 +38,7 @@ describe('Solicitudes (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     await borrarEmpresaPorRut(prisma, '76.999.811-K');
@@ -102,7 +101,10 @@ describe('Solicitudes (e2e)', () => {
     expect(body.tipoServicio).toBe('PLAN_ACCION');
   });
 
-  it('rechaza crear para una empresa que no existe', async () => {
+  // Hasta ago-2026 esto devolvía 500: el `findUniqueOrThrow` del servicio
+  // lanza P2025, que no es HttpException, y el filtro global lo trataba como
+  // un fallo inesperado. Ahora HttpExceptionFilter traduce P2025 a 404.
+  it('rechaza crear para una empresa que no existe (404)', async () => {
     await request(app.getHttpServer())
       .post('/solicitudes')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -111,7 +113,7 @@ describe('Solicitudes (e2e)', () => {
         tipoServicio: 'PLAN_ACCION',
         montoUf: 1,
       })
-      .expect(500);
+      .expect(404);
   });
 
   it('avanza el estado a CONFIRMADO y luego PAGADO', async () => {
