@@ -5,7 +5,8 @@ import {
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
-import { Observable, tap } from 'rxjs';
+import { Observable, tap, throwError } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -22,6 +23,16 @@ export class LoggingInterceptor implements NestInterceptor {
         this.logger.log(
           `${request.method} ${request.url} — ${Date.now() - start}ms`,
         );
+      }),
+      // `tap(fn)` solo corre en el camino feliz, así que una petición que
+      // fallaba no dejaba ni la línea de acceso: en el log parecía que nunca
+      // había ocurrido. El detalle del error lo escribe HttpExceptionFilter;
+      // acá solo se completa la traza con el tiempo que tardó en fallar.
+      catchError((error: unknown) => {
+        this.logger.warn(
+          `${request.method} ${request.url} — falló en ${Date.now() - start}ms`,
+        );
+        return throwError(() => error);
       }),
     );
   }

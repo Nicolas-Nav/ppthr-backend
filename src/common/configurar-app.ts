@@ -1,0 +1,20 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpExceptionFilter } from './filters/http-exception.filter';
+
+/**
+ * Configuración que define **cómo responde** la API, compartida entre
+ * `main.ts` y los e2e.
+ *
+ * Hasta ago-2026 los specs armaban la app solo con el ValidationPipe, sin el
+ * filtro global. Es decir: los tests nunca probaron el manejo de errores real
+ * de producción, y un test llegó a dar por bueno un 500 donde correspondía un
+ * 404 (`solicitudes.e2e-spec`). Todo lo que cambie la respuesta va acá, para
+ * que no vuelvan a separarse.
+ *
+ * Lo que es solo observabilidad (LoggingInterceptor) se queda en `main.ts`: no
+ * cambia ninguna respuesta y en los tests sería puro ruido.
+ */
+export function configurarApp(app: INestApplication): void {
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalFilters(new HttpExceptionFilter());
+}
