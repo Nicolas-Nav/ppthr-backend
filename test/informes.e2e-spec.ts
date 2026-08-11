@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
@@ -21,7 +22,17 @@ import { borrarEmpresaPorRut } from './utils/limpieza';
 // PowerPoint), así que necesita encontrar al menos un ppt/slides/slideN.xml
 // válido dentro del zip o JSZip.loadAsync() truena por archivo corrupto.
 jest.mock('pptxgenjs', () => {
-  const JSZipReal = jest.requireActual('jszip');
+  // Los tipos van acá dentro y no arriba porque jest hoistea esta fábrica por
+  // encima de los imports: referenciar un binding de fuera revienta con
+  // "not allowed to reference any out-of-scope variables". `requireActual`
+  // tipado da lo mismo que un import, sin salirse del ámbito.
+  type FabricaZip = new () => {
+    file(nombre: string, datos: string | Buffer): void;
+    generateAsync(opciones: { type: 'nodebuffer' }): Promise<Buffer>;
+  };
+  const JSZipReal = jest.requireActual<FabricaZip>('jszip');
+  const { randomBytes } =
+    jest.requireActual<typeof import('node:crypto')>('node:crypto');
   return jest.fn().mockImplementation(() => ({
     defineLayout: jest.fn(),
     layout: '',
@@ -40,8 +51,8 @@ jest.mock('pptxgenjs', () => {
       );
       // Relleno incompresible (aleatorio) solo para que el .pptx "real" del
       // test supere el umbral de tamaño mínimo; el contenido no importa acá.
-      zip.file('padding.bin', require('crypto').randomBytes(2000));
-      return zip.generateAsync({ type: 'nodebuffer' });
+      zip.file('padding.bin', randomBytes(2000));
+      return await zip.generateAsync({ type: 'nodebuffer' });
     }),
   }));
 });
@@ -183,9 +194,7 @@ describe('Informes (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     await borrarEmpresaPorRut(prisma, '76.999.809-8');

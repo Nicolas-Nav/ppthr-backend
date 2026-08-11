@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
@@ -120,9 +121,7 @@ describe('Flujo de encuesta (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
 
     prisma = app.get(PrismaService);
@@ -376,12 +375,15 @@ describe('Flujo de encuesta (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post(`/encuestas/${token}/finalizar`)
       .expect(400);
+    // El detalle viaja dentro de `message`: HttpExceptionFilter envuelve toda
+    // respuesta de error en { statusCode, timestamp, message }. Hasta ago-2026
+    // este test leía `body.faltan` al nivel superior — una forma que solo
+    // existía acá, porque los specs armaban la app sin el filtro global.
     const body = res.body as {
-      faltan: number;
-      porDimension: Record<string, number>;
+      message: { faltan: number; porDimension: Record<string, number> };
     };
-    expect(body.faltan).toBeGreaterThan(0);
-    expect(Object.keys(body.porDimension).length).toBeGreaterThan(0);
+    expect(body.message.faltan).toBeGreaterThan(0);
+    expect(Object.keys(body.message.porDimension).length).toBeGreaterThan(0);
   }, 30000);
 
   it('finaliza el diagnóstico, calcula el puntaje y dispara informe + correo', async () => {
@@ -480,9 +482,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
   }, 15000);
@@ -592,9 +592,7 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    configurarApp(app);
     await app.init();
     prisma = app.get(PrismaService);
   }, 15000);
