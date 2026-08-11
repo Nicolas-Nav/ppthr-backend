@@ -6,7 +6,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
-import { limpiarEmpresa } from './utils/limpieza';
+import { limpiarEmpresa, borrarEmpresaPorRut } from './utils/limpieza';
 
 type ValoresRelleno = {
   escala?: number;
@@ -126,7 +126,8 @@ describe('Flujo de encuesta (e2e)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
-  }, 15000);
+    await borrarEmpresaPorRut(prisma, '76.999.805-5');
+  }, 30000);
 
   afterAll(async () => {
     await limpiarEmpresa(prisma, empresaId);
@@ -183,9 +184,9 @@ describe('Flujo de encuesta (e2e)', () => {
 
   it('rechaza guardar valorCumplimiento en una pregunta de escala 1-5', async () => {
     // Sin gate, para no depender de otra respuesta ni interferir con el test
-    // de gates de más abajo. Sin fijar estiloEscala: el banco ya casi no usa
-    // UNO_A_CINCO (quedan 4 preguntas y las 4 tienen gate), y la validación
-    // "esta pregunta solo acepta valorEscala" aplica a los dos estilos.
+    // de gates de más abajo. Sin fijar estiloEscala: desde ago-2026 el banco
+    // entero es Sí/Parcial/No, y la validación "esta pregunta solo acepta
+    // valorEscala" aplica igual a los dos estilos.
     const pregunta = await prisma.pregunta.findFirstOrThrow({
       where: {
         tipoRespuesta: 'ESCALA_1_5',
@@ -271,8 +272,8 @@ describe('Flujo de encuesta (e2e)', () => {
       },
     });
 
-    // Fuera del set permitido para este estilo (1 y 2 son válidos para
-    // UNO_A_CINCO, pero no para SI_PARCIAL_NO).
+    // Fuera del set permitido para este estilo: Sí/Parcial/No solo acepta
+    // 0, 3 y 5.
     await request(app.getHttpServer())
       .post(`/encuestas/${token}/respuestas`)
       .send({ preguntaId: pregunta.id, valorEscala: 1 })
@@ -518,7 +519,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
 
     // Una dimensión de gestión en el máximo (5 -> 100%). Sin gate, para no
     // depender de otra respuesta previa. Sin fijar estiloEscala: 5 es el
-    // máximo válido en los dos estilos, y ya no quedan UNO_A_CINCO sin gate.
+    // máximo válido en los dos estilos.
     const preguntaGestion = await prisma.pregunta.findFirstOrThrow({
       where: {
         tipoRespuesta: 'ESCALA_1_5',

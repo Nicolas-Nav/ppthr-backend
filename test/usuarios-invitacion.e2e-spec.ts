@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // Smoke test de la creación de cuenta por invitación (A2, opción B): el admin
 // invita, el sistema crea el usuario SIN contraseña + token, y el propio
@@ -42,6 +43,7 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.812-8');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -67,7 +69,7 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ empresaId });
     clienteSuiteId = (csRes.body as { id: number }).id;
-  }, 20000);
+  }, 30000);
 
   afterAll(async () => {
     await prisma.usuario.deleteMany({

@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // Smoke test de la conversión Empresa (lead) -> ClienteSuite (contrató).
 // Corre contra Aiven y limpia los datos que crea al final.
@@ -27,6 +28,7 @@ describe('Clientes Suite (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.801-2');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -46,7 +48,7 @@ describe('Clientes Suite (e2e)', () => {
         region: 'Metropolitana',
       });
     empresaId = (empresaRes.body as { id: number }).id;
-  }, 15000);
+  }, 30000);
 
   afterAll(async () => {
     if (clienteSuiteId) {

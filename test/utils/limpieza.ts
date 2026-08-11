@@ -14,6 +14,32 @@ import { PrismaService } from '../../src/prisma/prisma.service';
  * lista de ids capturada antes, para que también alcancen a lo que se haya
  * creado mientras tanto.
  */
+/**
+ * Borra la empresa de prueba que haya quedado con ese RUT de una corrida
+ * anterior, antes de crearla de nuevo.
+ *
+ * Hace falta desde que el RUT es único: si un `afterAll` no alcanzó a correr
+ * (una corrida cortada a la mitad), el `POST /empresas` del `beforeAll` ya no
+ * crea nada — enlaza con la ficha vieja. Y si esa ficha además quedó convertida
+ * en ClienteSuite, la ruta pública responde 409 y la suite entera se cae con
+ * errores que no tienen nada que ver con lo que se está probando.
+ */
+export async function borrarEmpresaPorRut(
+  prisma: PrismaService,
+  rut: string,
+): Promise<void> {
+  const previa = await prisma.empresa.findUnique({ where: { rut } });
+  if (!previa) return;
+  await prisma.usuario.deleteMany({
+    where: { clienteSuite: { empresaId: previa.id } },
+  });
+  await prisma.marcoEstrategico.deleteMany({
+    where: { clienteSuite: { empresaId: previa.id } },
+  });
+  await prisma.clienteSuite.deleteMany({ where: { empresaId: previa.id } });
+  await limpiarEmpresa(prisma, previa.id);
+}
+
 export async function limpiarEmpresa(
   prisma: PrismaService,
   empresaId: number | undefined,

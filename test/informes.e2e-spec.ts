@@ -7,6 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // pptxgenjs usa `import('node:fs')` internamente (dynamic import de ESM),
 // que el transform CJS de ts-jest no soporta sin --experimental-vm-modules.
@@ -187,6 +188,7 @@ describe('Informes (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.809-8');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -224,7 +226,7 @@ describe('Informes (e2e)', () => {
       data: { empresaId },
     });
     diagnosticoId = diagnostico.id;
-  }, 20000);
+  }, 30000);
 
   afterAll(async () => {
     if (diagnosticoId) {

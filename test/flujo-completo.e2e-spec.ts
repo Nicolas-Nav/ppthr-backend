@@ -7,7 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
-import { limpiarEmpresa } from './utils/limpieza';
+import { limpiarEmpresa, borrarEmpresaPorRut } from './utils/limpieza';
 
 type ValoresRelleno = {
   escala?: number;
@@ -125,8 +125,9 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.808-K');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
-  }, 15000);
+  }, 30000);
 
   afterAll(async () => {
     await prisma.usuario.deleteMany({
