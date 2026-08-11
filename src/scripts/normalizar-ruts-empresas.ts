@@ -26,6 +26,19 @@ import { normalizarRut, rutEsValido } from '../common/rut';
 const prisma = new PrismaClient();
 const aplicar = process.argv.includes('--aplicar');
 
+/**
+ * `--queda=4,17` fija qué empresa sobrevive en su grupo, en vez de dejarlo a la
+ * heurística. Hace falta cuando el "duplicado" no es la misma empresa cargada
+ * dos veces sino varias pruebas con el mismo RUT: ahí la más antigua no es
+ * necesariamente la ficha que se quiere conservar.
+ */
+const fijados = new Set(
+  (process.argv.find((a) => a.startsWith('--queda='))?.split('=')[1] ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map(Number),
+);
+
 async function main() {
   const empresas = await prisma.empresa.findMany({
     orderBy: { id: 'asc' },
@@ -60,6 +73,7 @@ async function main() {
   const plan: { rut: string; quedaId: number; borrarIds: number[] }[] = [];
   for (const [rut, grupo] of duplicados) {
     const queda =
+      grupo.find((e) => fijados.has(e.id)) ??
       grupo.find((e) => e.clienteSuite) ??
       [...grupo].sort(
         (a, b) =>
