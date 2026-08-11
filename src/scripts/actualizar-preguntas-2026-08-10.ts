@@ -69,7 +69,9 @@ async function main() {
   await marcarNoAplica();
   await climaRelacionesASiParcialNo();
 
-  const total = await prisma.pregunta.count({ where: { permiteNoAplica: true } });
+  const total = await prisma.pregunta.count({
+    where: { permiteNoAplica: true },
+  });
   console.log(`\nListo. Preguntas con "No aplica": ${total} (esperado 12).`);
   console.log('Reiniciar el backend para refrescar el caché de preguntas.');
 }

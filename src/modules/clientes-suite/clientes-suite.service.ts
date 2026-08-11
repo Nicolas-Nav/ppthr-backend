@@ -53,7 +53,9 @@ export class ClientesSuiteService {
         // para "Mi Diagnóstico" y "Mis Informes"), más recientes primero.
         empresa: { include: { diagnosticos: { orderBy: { fecha: 'desc' } } } },
         // Nunca exponer passwordHash: se seleccionan solo los campos seguros.
-        usuarios: { select: { id: true, nombre: true, correo: true, rol: true } },
+        usuarios: {
+          select: { id: true, nombre: true, correo: true, rol: true },
+        },
         marcoEstrategico: true,
       },
     });
