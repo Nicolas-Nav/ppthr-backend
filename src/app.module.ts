@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditoriaService } from './common/audit/auditoria.service';
+import { HealthController } from './common/health.controller';
 import { AuditoriaInterceptor } from './common/interceptors/auditoria.interceptor';
 import { EmpresasModule } from './modules/empresas/empresas.module';
 import { EncuestasModule } from './modules/encuestas/encuestas.module';
@@ -51,6 +52,7 @@ import databaseConfig from './config/database.config';
     ConfiguracionModule,
     RetencionModule,
   ],
+  controllers: [HealthController],
   providers: [
     AuditoriaService,
     { provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor },

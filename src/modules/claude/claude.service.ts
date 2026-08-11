@@ -22,8 +22,16 @@ export class ClaudeService {
   private readonly client: Anthropic;
 
   constructor(private readonly configService: ConfigService) {
+    // Se valida acá y no al usarla: sin la clave, el SDK lanza igual pero al
+    // construir el cliente, con un mensaje sobre "authentication method" que
+    // no dice cuál variable falta — y el contenedor entra en crashloop sin
+    // pista. Mismo criterio que JWT_SECRET en auth.module.ts.
+    const apiKey = this.configService.get<string>('CLAUDE_API_KEY');
+    if (!apiKey) {
+      throw new Error('CLAUDE_API_KEY no está definida');
+    }
     this.client = new Anthropic({
-      apiKey: this.configService.get<string>('CLAUDE_API_KEY'),
+      apiKey,
       // Por defecto son 2. El SDK ya reintenta 408/409/429/5xx con backoff
       // corto, que cubre los picos de un segundo; los nuestros cubren las
       // sobrecargas que duran minutos.
@@ -128,8 +136,12 @@ export class ClaudeService {
 function esTransitorio(error: unknown): boolean {
   if (error instanceof Anthropic.APIConnectionError) return true;
   if (error instanceof Anthropic.APIError) {
-    const s = error.status;
-    return s === 408 || s === 409 || s === 429 || (s !== undefined && s >= 500);
+    // El SDK declara `status` como `any`, así que se acota antes de usarlo:
+    // sin esto, un `status` que no fuera número pasaría las comparaciones sin
+    // que nadie se diera cuenta.
+    const s: unknown = error.status;
+    if (typeof s !== 'number') return false;
+    return s === 408 || s === 409 || s === 429 || s >= 500;
   }
   return false;
 }
