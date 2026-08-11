@@ -90,7 +90,9 @@ enum AccionAuditoria {
 model Empresa {
   id             Int      @id @default(autoincrement())
   razonSocial    String
-  rut            String
+  // Un RUT = una Empresa: si vuelve a llenar el formulario se le cuelga un
+  // diagnóstico nuevo a la misma ficha en vez de duplicarla.
+  rut            String   @unique
   tamano         String
   sector         String
   rubro          String
@@ -123,7 +125,6 @@ model Empresa {
   solicitudes    Solicitud[]
   clienteSuite   ClienteSuite?
 
-  @@index([rut])
   @@map("empresas")
 }
 

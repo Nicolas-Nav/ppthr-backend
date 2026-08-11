@@ -8,14 +8,14 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { RutValido } from '../../../common/validators/rut-valido.decorator';
 
 export class CreateEmpresaDto {
   @IsString({ message: 'La razón social debe ser texto.' })
   @IsNotEmpty({ message: 'La razón social es obligatoria.' })
   razonSocial!: string;
 
-  @IsString({ message: 'El RUT debe ser texto.' })
-  @IsNotEmpty({ message: 'El RUT es obligatorio.' })
+  @RutValido()
   rut!: string;
 
   @IsString({ message: 'El tamaño debe ser texto.' })

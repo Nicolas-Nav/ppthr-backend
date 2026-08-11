@@ -6,6 +6,7 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { RutValido } from '../../../common/validators/rut-valido.decorator';
 
 // Actualización parcial (PATCH): todos los campos son opcionales, pero si
 // vienen deben cumplir las mismas reglas que en la creación.
@@ -16,8 +17,7 @@ export class UpdateEmpresaDto {
   razonSocial?: string;
 
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
+  @RutValido()
   rut?: string;
 
   @IsOptional()

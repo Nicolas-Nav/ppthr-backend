@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CorreosService } from '../correos/correos.service';
 import { CatalogosService } from '../catalogos/catalogos.service';
 import { EncuestasService } from '../encuestas/encuestas.service';
+import { normalizarRut } from '../../common/rut';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
@@ -36,11 +38,31 @@ export class EmpresasService {
       dto.industriaCliente,
     );
 
+    // Un RUT = una Empresa. Antes cada envío del formulario creaba una fila
+    // nueva, así que la misma empresa quedaba repetida (en dev llegamos a 8
+    // copias del mismo RUT) y no había forma de enlazar sus diagnósticos.
+    const rut = normalizarRut(dto.rut);
+    const existente = await this.prisma.empresa.findUnique({
+      where: { rut },
+      include: { clienteSuite: { select: { id: true } } },
+    });
+
+    if (existente) {
+      return this.repetirDiagnostico(existente, {
+        ...dto,
+        rut,
+        sector,
+        areaServicio,
+        industriaCliente,
+      });
+    }
+
     // La fecha del consentimiento la pone el servidor (no se confía en el
     // cliente): es el respaldo con hora real de cuándo se aceptó la política.
     const empresa = await this.prisma.empresa.create({
       data: {
         ...dto,
+        rut,
         sector,
         areaServicio: areaServicio || null,
         industriaCliente: industriaCliente || null,
@@ -63,6 +85,64 @@ export class EmpresasService {
     return { ...empresa, diagnostico };
   }
 
+  /**
+   * El RUT ya existe: en vez de duplicar la empresa se le cuelga un diagnóstico
+   * nuevo a la ficha que ya está.
+   *
+   * Dos cuidados, porque esta ruta es pública y cualquiera puede escribir el RUT
+   * de otra empresa:
+   *
+   * - Si la empresa ya es ClienteSuite se corta acá. Un cliente repite su
+   *   diagnóstico con sesión iniciada (POST /encuestas/iniciar-sesion), no por
+   *   el formulario abierto; si no, un tercero le mete diagnósticos en su cuenta
+   *   con solo saberse el RUT.
+   * - Nunca se devuelven los datos que ya estaban guardados (contacto, correo,
+   *   teléfono): sería filtrar datos personales de un tercero (Ley 21.719).
+   *   Solo vuelven los campos que la persona acaba de escribir y el token.
+   */
+  private async repetirDiagnostico(
+    existente: { id: number; clienteSuite: { id: number } | null },
+    datos: CreateEmpresaDto & {
+      sector: string;
+      areaServicio: string;
+      industriaCliente: string;
+    },
+  ) {
+    if (existente.clienteSuite) {
+      throw new ConflictException(
+        'Esta empresa ya tiene una cuenta en PPT HR. Inicia sesión para hacer un diagnóstico nuevo.',
+      );
+    }
+
+    await this.prisma.empresa.update({
+      where: { id: existente.id },
+      data: {
+        razonSocial: datos.razonSocial,
+        tamano: datos.tamano,
+        sector: datos.sector,
+        rubro: datos.rubro,
+        nTrabajadores: datos.nTrabajadores,
+        contacto: datos.contacto,
+        correo: datos.correo,
+        region: datos.region,
+        telefono: datos.telefono ?? null,
+        areaServicio: datos.areaServicio || null,
+        industriaCliente: datos.industriaCliente || null,
+        aceptoPrivacidad: datos.aceptoPrivacidad,
+        versionPolitica: datos.versionPolitica,
+        fechaConsentimiento: new Date(),
+      },
+    });
+
+    const diagnostico = await this.encuestasService.iniciar(existente.id);
+    return {
+      id: existente.id,
+      razonSocial: datos.razonSocial,
+      rut: datos.rut,
+      diagnostico,
+    };
+  }
+
   findAll() {
     return this.prisma.empresa.findMany({
       include: { diagnosticos: true },
@@ -80,18 +160,18 @@ export class EmpresasService {
     });
   }
 
-  // rut ya no es único en Empresa (puede llenar el formulario más de una vez);
-  // devuelve el registro más reciente con ese rut.
+  // El rut es único en Empresa: se busca por el formato normalizado para que
+  // "153599912" y "15.359.991-2" no se traten como empresas distintas.
   findByRut(rut: string) {
-    return this.prisma.empresa.findFirst({
-      where: { rut },
-      orderBy: { createdAt: 'desc' },
+    return this.prisma.empresa.findUnique({
+      where: { rut: normalizarRut(rut) },
     });
   }
 
   async update(id: number, dto: UpdateEmpresaDto) {
     await this.prisma.empresa.findUniqueOrThrow({ where: { id } });
-    return this.prisma.empresa.update({ where: { id }, data: dto });
+    const data = dto.rut ? { ...dto, rut: normalizarRut(dto.rut) } : dto;
+    return this.prisma.empresa.update({ where: { id }, data });
   }
 
   // Borrar una Empresa (lead) arrastra sus diagnósticos, respuestas, resultados,

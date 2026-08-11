@@ -35,7 +35,7 @@ describe('Clientes Suite (e2e)', () => {
         razonSocial: 'Smoke Test Clientes Suite SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-4',
+        rut: '76.999.801-2',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',

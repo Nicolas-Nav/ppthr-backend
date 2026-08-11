@@ -66,7 +66,7 @@ describe('Empresas CRUD (e2e)', () => {
   });
 
   it('actualiza parcialmente una empresa (PATCH)', async () => {
-    const id = await crearEmpresa('76.999.888-8', 'crud1@smoketest.cl');
+    const id = await crearEmpresa('76.999.802-0', 'crud1@smoketest.cl');
     const res = await request(app.getHttpServer())
       .patch(`/empresas/${id}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -86,7 +86,7 @@ describe('Empresas CRUD (e2e)', () => {
   });
 
   it('elimina una empresa sin ClienteSuite (DELETE)', async () => {
-    const id = await crearEmpresa('76.999.888-9', 'crud2@smoketest.cl');
+    const id = await crearEmpresa('76.999.803-9', 'crud2@smoketest.cl');
     await request(app.getHttpServer())
       .delete(`/empresas/${id}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -97,7 +97,7 @@ describe('Empresas CRUD (e2e)', () => {
   }, 20000);
 
   it('rechaza eliminar una empresa que ya es ClienteSuite (400)', async () => {
-    const id = await crearEmpresa('76.999.888-0', 'crud3@smoketest.cl');
+    const id = await crearEmpresa('76.999.804-7', 'crud3@smoketest.cl');
     const csRes = await request(app.getHttpServer())
       .post('/clientes-suite')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -114,4 +114,114 @@ describe('Empresas CRUD (e2e)', () => {
     const enBase = await prisma.empresa.findUnique({ where: { id } });
     expect(enBase).not.toBeNull();
   }, 20000);
+
+  // Hasta ago-2026 el RUT solo tenía @IsString en el DTO y no era único: se
+  // guardaba cualquier texto y la misma empresa quedaba repetida en la tabla.
+  describe('RUT', () => {
+    it('rechaza un RUT con dígito verificador malo (400)', async () => {
+      const res = await request(app.getHttpServer()).post('/empresas').send({
+        razonSocial: 'Smoke RUT SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
+        rut: '76.999.814-9', // el DV correcto es 4
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'rut-malo@smoketest.cl',
+        region: 'Metropolitana',
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it('rechaza texto que no es un RUT (400)', async () => {
+      const res = await request(app.getHttpServer()).post('/empresas').send({
+        razonSocial: 'Smoke RUT SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
+        rut: 'esto-no-es-un-rut',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'rut-texto@smoketest.cl',
+        region: 'Metropolitana',
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it('normaliza el RUT y no duplica la empresa si se repite', async () => {
+      // Sin puntos ni guion: debe quedar guardado con formato.
+      const id = await crearEmpresa('769998144', 'rut-dedup@smoketest.cl');
+      const empresa = await prisma.empresa.findUniqueOrThrow({ where: { id } });
+      expect(empresa.rut).toBe('76.999.814-4');
+
+      // Mismo RUT escrito distinto: se reusa la ficha y se le cuelga otro
+      // diagnóstico, no se crea una empresa nueva.
+      const otroId = await crearEmpresa(
+        '76.999.814-4',
+        'rut-dedup2@smoketest.cl',
+      );
+      expect(otroId).toBe(id);
+      const diagnosticos = await prisma.diagnostico.count({
+        where: { empresaId: id },
+      });
+      expect(diagnosticos).toBe(2);
+    }, 30000);
+
+    it('no devuelve los datos de contacto de la empresa que ya existía', async () => {
+      const res = await request(app.getHttpServer()).post('/empresas').send({
+        razonSocial: 'Smoke RUT Repetido SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
+        rut: '76.999.814-4',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'QA Bot',
+        correo: 'rut-dedup3@smoketest.cl',
+        region: 'Metropolitana',
+      });
+      expect(res.status).toBe(201);
+      const body = res.body as Record<string, unknown>;
+      expect(body.telefono).toBeUndefined();
+      expect(body.correo).toBeUndefined();
+      expect(body.contacto).toBeUndefined();
+      expect(body.diagnostico).toBeDefined();
+    }, 30000);
+
+    it('rechaza el formulario público si la empresa ya es ClienteSuite (409)', async () => {
+      const id = await crearEmpresa('76.999.815-2', 'rut-suite@smoketest.cl');
+      const csRes = await request(app.getHttpServer())
+        .post('/clientes-suite')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ empresaId: id })
+        .expect(201);
+      clienteSuiteIds.push((csRes.body as { id: number }).id);
+
+      const res = await request(app.getHttpServer()).post('/empresas').send({
+        razonSocial: 'Intruso SpA',
+        aceptoPrivacidad: true,
+        versionPolitica: 'test',
+        rut: '76.999.815-2',
+        tamano: 'Pequeña',
+        sector: 'Servicios',
+        rubro: 'QA',
+        nTrabajadores: 5,
+        contacto: 'Intruso',
+        correo: 'intruso@smoketest.cl',
+        region: 'Metropolitana',
+      });
+      expect(res.status).toBe(409);
+
+      // No le quedó ningún diagnóstico colgado al cliente.
+      const diagnosticos = await prisma.diagnostico.count({
+        where: { empresaId: id },
+      });
+      expect(diagnosticos).toBe(1); // solo el de su propia creación
+    }, 30000);
+  });
 });

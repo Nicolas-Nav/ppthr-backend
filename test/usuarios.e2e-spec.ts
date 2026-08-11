@@ -35,7 +35,7 @@ describe('Usuarios (e2e)', () => {
         razonSocial: 'Smoke Test Usuarios SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-5',
+        rut: '76.999.813-6',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',

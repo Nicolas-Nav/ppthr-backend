@@ -50,7 +50,7 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
         razonSocial: 'Smoke Invitacion SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-7',
+        rut: '76.999.812-8',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',

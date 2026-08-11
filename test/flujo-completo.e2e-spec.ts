@@ -146,7 +146,7 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
         razonSocial: 'Smoke Flujo Completo SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-9',
+        rut: '76.999.808-K',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',
