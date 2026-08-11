@@ -39,7 +39,7 @@ describe('Marco Estratégico (e2e)', () => {
         razonSocial: 'Smoke Test Marco SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-3',
+        rut: '76.999.810-1',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',

@@ -49,7 +49,7 @@ describe('Solicitudes (e2e)', () => {
         razonSocial: 'Smoke Test Solicitudes SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-6',
+        rut: '76.999.811-K',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',

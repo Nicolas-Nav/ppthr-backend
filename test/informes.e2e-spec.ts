@@ -195,7 +195,7 @@ describe('Informes (e2e)', () => {
         razonSocial: 'Smoke Test Informes SpA',
         aceptoPrivacidad: true,
         versionPolitica: 'test',
-        rut: '76.999.888-7',
+        rut: '76.999.809-8',
         tamano: 'Pequeña',
         sector: 'Servicios',
         rubro: 'QA',
