@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // Smoke test del módulo Marco Estratégico: guardar/leer (1:1 con ClienteSuite,
 // se actualiza en vez de crear una fila nueva) y la revisión de coherencia
@@ -31,6 +32,7 @@ describe('Marco Estratégico (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.810-1');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -63,7 +65,7 @@ describe('Marco Estratégico (e2e)', () => {
       'EMPRESA',
       clienteSuiteId,
     );
-  }, 15000);
+  }, 30000);
 
   afterAll(async () => {
     if (clienteSuiteId) {

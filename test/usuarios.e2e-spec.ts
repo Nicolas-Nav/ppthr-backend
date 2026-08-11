@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // Smoke test de creación de usuarios (admin/empresa) y login. Corre contra
 // Aiven y limpia los datos que crea al final.
@@ -27,6 +28,7 @@ describe('Usuarios (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.813-6');
     bootstrapToken = await crearUsuarioYLoguear(app, bootstrapCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -52,7 +54,7 @@ describe('Usuarios (e2e)', () => {
       .set('Authorization', `Bearer ${bootstrapToken}`)
       .send({ empresaId });
     clienteSuiteId = (clienteSuiteRes.body as { id: number }).id;
-  }, 15000);
+  }, 30000);
 
   afterAll(async () => {
     await prisma.usuario.deleteMany({

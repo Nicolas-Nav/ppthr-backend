@@ -44,7 +44,7 @@ describe('Recuperar contraseña (e2e)', () => {
     // Crea el usuario directo por service (bypass del DTO, igual que el resto
     // de los helpers de test) con la contraseña "vieja".
     await crearUsuarioYLoguear(app, correo, 'ADMIN');
-  }, 20000);
+  }, 30000);
 
   afterAll(async () => {
     await prisma.usuario.deleteMany({ where: { correo } });

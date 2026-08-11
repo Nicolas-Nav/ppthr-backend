@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { borrarEmpresaPorRut } from './utils/limpieza';
 
 // Smoke test de Solicitud (Plan de Acción / Acompañamiento): el pedido hoy
 // se dispara por WhatsApp, el admin lo registra a mano y le hace seguimiento
@@ -41,6 +42,7 @@ describe('Solicitudes (e2e)', () => {
     );
     await app.init();
     prisma = app.get(PrismaService);
+    await borrarEmpresaPorRut(prisma, '76.999.811-K');
     adminToken = await crearUsuarioYLoguear(app, adminCorreo, 'ADMIN');
 
     const empresaRes = await request(app.getHttpServer())
@@ -65,7 +67,7 @@ describe('Solicitudes (e2e)', () => {
     // público de solicitud).
     const diag = await prisma.diagnostico.create({ data: { empresaId } });
     diagToken = diag.tokenContinuacion;
-  }, 15000);
+  }, 30000);
 
   afterAll(async () => {
     if (empresaId) {
