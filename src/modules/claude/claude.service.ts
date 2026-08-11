@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
 import {
@@ -9,13 +9,25 @@ import {
 
 export type TipoPromptInforme = 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT';
 
+// Esperas entre reintentos propios, además de los del SDK. Son largas a
+// propósito: generar el informe corre en segundo plano, así que puede darse el
+// lujo de esperar. Un diagnóstico real se perdió con 529 "Overloaded" porque
+// los 2 reintentos del SDK (~1-2s en total) no alcanzaron a que Anthropic se
+// descongestionara, y no había otro intento.
+const ESPERAS_MS = [10_000, 30_000, 60_000];
+
 @Injectable()
 export class ClaudeService {
+  private readonly logger = new Logger(ClaudeService.name);
   private readonly client: Anthropic;
 
   constructor(private readonly configService: ConfigService) {
     this.client = new Anthropic({
       apiKey: this.configService.get<string>('CLAUDE_API_KEY'),
+      // Por defecto son 2. El SDK ya reintenta 408/409/429/5xx con backoff
+      // corto, que cubre los picos de un segundo; los nuestros cubren las
+      // sobrecargas que duran minutos.
+      maxRetries: 4,
     });
   }
 
@@ -23,22 +35,40 @@ export class ClaudeService {
     tipo: TipoPromptInforme,
     datosDiagnostico: Record<string, unknown>,
   ) {
-    const response = await this.client.messages.create({
-      model: 'claude-sonnet-5',
-      // 4000 se quedaba corto: el "pensamiento" del modelo ya consume ~1800-2000
-      // de esos tokens, y lo que sobraba no alcanzaba para el JSON completo del
-      // informe (Claude cortaba a mitad de una string y JSON.parse fallaba).
-      // Verificado con un diagnóstico real (170): stop_reason "max_tokens".
-      max_tokens: 16000,
-      system: this.getPromptSistema(tipo),
-      messages: [
-        {
-          role: 'user',
-          content: `Datos del diagnóstico en JSON:\n${JSON.stringify(datosDiagnostico)}`,
-        },
-      ],
-    });
-    return response;
+    let ultimoError: unknown;
+
+    for (let intento = 0; intento <= ESPERAS_MS.length; intento++) {
+      try {
+        return await this.client.messages.create({
+          model: 'claude-sonnet-5',
+          // 4000 se quedaba corto: el "pensamiento" del modelo ya consume
+          // ~1800-2000 de esos tokens, y lo que sobraba no alcanzaba para el
+          // JSON completo del informe (Claude cortaba a mitad de una string y
+          // JSON.parse fallaba). Verificado con un diagnóstico real (170):
+          // stop_reason "max_tokens".
+          max_tokens: 16000,
+          system: this.getPromptSistema(tipo),
+          messages: [
+            {
+              role: 'user',
+              content: `Datos del diagnóstico en JSON:\n${JSON.stringify(datosDiagnostico)}`,
+            },
+          ],
+        });
+      } catch (error) {
+        ultimoError = error;
+        const espera = ESPERAS_MS[intento];
+        // Solo reintenta lo transitorio: una API key mala o un prompt inválido
+        // no se arreglan esperando, y reintentarlos solo quema tiempo y plata.
+        if (espera === undefined || !esTransitorio(error)) throw error;
+        this.logger.warn(
+          `Claude falló al generar ${tipo} (${describir(error)}). Reintento ${intento + 1}/${ESPERAS_MS.length} en ${espera / 1000}s.`,
+        );
+        await new Promise((r) => setTimeout(r, espera));
+      }
+    }
+
+    throw ultimoError;
   }
 
   // Claude devuelve el contenido como un bloque "text" dentro de content[];
@@ -88,6 +118,27 @@ export class ClaudeService {
         return PROMPT_CARTA_GANTT;
     }
   }
+}
+
+/**
+ * ¿El error se puede arreglar esperando? Sobrecarga (529), límite de tasa
+ * (429), timeouts/5xx y cortes de red sí. Una API key inválida, un prompt
+ * malformado o falta de saldo, no.
+ */
+function esTransitorio(error: unknown): boolean {
+  if (error instanceof Anthropic.APIConnectionError) return true;
+  if (error instanceof Anthropic.APIError) {
+    const s = error.status;
+    return s === 408 || s === 409 || s === 429 || (s !== undefined && s >= 500);
+  }
+  return false;
+}
+
+function describir(error: unknown): string {
+  if (error instanceof Anthropic.APIError) {
+    return `${error.status ?? 'sin status'} ${error.name}`;
+  }
+  return error instanceof Error ? error.message.slice(0, 80) : String(error);
 }
 
 /** Saca el ```json … ``` con el que a veces envuelve la respuesta. */

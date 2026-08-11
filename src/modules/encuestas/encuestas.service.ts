@@ -544,6 +544,20 @@ export class EncuestasService {
   // descarga en la página de Resultados. El Ejecutivo es gratuito.
   async descargarEjecutivoPublico(token: string): Promise<ArchivoInforme> {
     const diagnostico = await this.getDiagnosticoPorToken(token);
+
+    // Si la generación automática al finalizar falló (ej. Claude sobrecargado),
+    // se genera acá en vez de dejar al cliente con un 404 eterno. Tarda ~1 min
+    // la primera vez; las siguientes descargas ya salen del JSON guardado.
+    if (diagnostico.estado === 'COMPLETADO') {
+      try {
+        await this.informesService.asegurarEjecutivo(diagnostico.id);
+      } catch (error) {
+        this.logger.warn(
+          `No se pudo generar el Informe Ejecutivo del diagnóstico ${diagnostico.id} al descargarlo: ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
+
     const archivo =
       await this.informesService.renderizarEjecutivoPorDiagnostico(
         diagnostico.id,
