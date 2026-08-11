@@ -48,6 +48,40 @@ export class InformesService {
     private readonly config: ConfigService,
   ) {}
 
+  // Generaciones del Ejecutivo en curso, por diagnóstico. Si dos peticiones
+  // piden el informe a la vez (el cliente hace doble clic en Descargar), la
+  // segunda espera a la primera en vez de disparar otra llamada a Claude:
+  // serían dos cobros y dos informes para el mismo diagnóstico.
+  private readonly ejecutivosEnCurso = new Map<number, Promise<unknown>>();
+
+  /**
+   * Devuelve el Informe Ejecutivo del diagnóstico y, si no existe, lo genera.
+   *
+   * Es la red de seguridad de la generación automática al finalizar, que es
+   * best-effort: si Claude estaba sobrecargado (529) el diagnóstico igual queda
+   * COMPLETADO pero sin informe, y hasta ahora no había forma de recuperarlo
+   * desde la interfaz — el cliente veía "aún se está preparando" para siempre.
+   */
+  async asegurarEjecutivo(diagnosticoId: number): Promise<void> {
+    const existe = await this.prisma.informeGenerado.findFirst({
+      where: { diagnosticoId, tipo: 'EJECUTIVO' },
+      select: { id: true },
+    });
+    if (existe) return;
+
+    const enCurso = this.ejecutivosEnCurso.get(diagnosticoId);
+    if (enCurso) {
+      await enCurso;
+      return;
+    }
+
+    const tarea = this.generar(diagnosticoId, 'EJECUTIVO').finally(() => {
+      this.ejecutivosEnCurso.delete(diagnosticoId);
+    });
+    this.ejecutivosEnCurso.set(diagnosticoId, tarea);
+    await tarea;
+  }
+
   async generar(
     diagnosticoId: number,
     tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
