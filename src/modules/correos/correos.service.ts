@@ -20,9 +20,23 @@ export class CorreosService {
   private readonly transporter: nodemailer.Transporter;
 
   constructor(private readonly configService: ConfigService) {
+    // El 465 es SSL desde el saludo (no STARTTLS como el 587), así que va
+    // explícito: si se deja inferir y el puerto llega con un espacio o como
+    // otro valor, nodemailer abre la conexión en claro contra un puerto que
+    // solo habla TLS y el envío queda colgado hasta el timeout.
+    const puerto = Number(this.configService.get('SMTP_PORT'));
     this.transporter = nodemailer.createTransport({
       host: this.configService.get<string>('SMTP_HOST'),
-      port: this.configService.get<number>('SMTP_PORT'),
+      port: puerto,
+      secure: puerto === 465,
+      // Sin estos timeouts, un servidor de correo caído (o que no responde el
+      // saludo) deja a nodemailer esperando ~2 minutos con su valor por
+      // defecto, y como el envío se espera dentro de la petición, el
+      // formulario público se queda colgado ese rato. Un servidor sano
+      // responde en milisegundos: si tarda 10 s, no va a llegar.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: {
         user: this.configService.get<string>('SMTP_USER'),
         pass: this.configService.get<string>('SMTP_PASS'),

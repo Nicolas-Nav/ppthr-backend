@@ -20,9 +20,13 @@ vm_machine_type = "e2-micro"
 jwt_secret     = "GENERA-UN-SECRETO-LARGO"
 claude_api_key = "sk-ant-..."
 
-# Correo (Google Workspace de ppthr.cl)
-smtp_user   = "contacto@ppthr.cl"
-smtp_pass   = "app-password-de-gmail"
+# Correo saliente: buzón del hosting de ppthr.cl (no es Gmail).
+# El 465 es SSL directo; smtp_user es también el remitente de los avisos.
+# admin_email es a quién le llegan los avisos internos, no el remitente.
+smtp_host   = "mail.ppthr.cl"
+smtp_port   = "465"
+smtp_user   = "diagnostico@ppthr.cl"
+smtp_pass   = "la-clave-del-buzon"
 admin_email = "contacto@ppthr.cl"
 
 # Dominios (deja "" hasta tener el DNS listo)
