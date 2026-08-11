@@ -84,8 +84,14 @@ export async function renderPptx(
   // aunque Google Slides/otras lo toleran. La profundidad se logra con bordes.
 
   // Barra/acento sólido (sin borde).
-  const rule = (s: PptxGenJS.Slide, x: number, y: number, w: number, color = cMint, h = 0.05) =>
-    s.addShape(RECT, { x, y, w, h, fill: { color }, line: { width: 0 } });
+  const rule = (
+    s: PptxGenJS.Slide,
+    x: number,
+    y: number,
+    w: number,
+    color = cMint,
+    h = 0.05,
+  ) => s.addShape(RECT, { x, y, w, h, fill: { color }, line: { width: 0 } });
 
   // Tarjeta redondeada (con opciones de relleno, borde y sombra).
   const card = (
@@ -94,7 +100,11 @@ export async function renderPptx(
     y: number,
     w: number,
     h: number,
-    o: { fill?: string; line?: { color: string; width: number } | null; r?: number } = {},
+    o: {
+      fill?: string;
+      line?: { color: string; width: number } | null;
+      r?: number;
+    } = {},
   ) =>
     s.addShape(RR, {
       x,
@@ -103,25 +113,54 @@ export async function renderPptx(
       h,
       rectRadius: o.r ?? 0.1,
       fill: { color: o.fill ?? W },
-      line: o.line === null ? { width: 0 } : (o.line ?? { color: cLine, width: 1 }),
+      line:
+        o.line === null ? { width: 0 } : (o.line ?? { color: cLine, width: 1 }),
     });
 
   // Insignia circular con un texto corto (número o letra) al centro.
-  const badge = (s: PptxGenJS.Slide, x: number, y: number, d: number, txt: string, fill = cNavy, col = W) => {
-    s.addShape(ELL, { x, y, w: d, h: d, fill: { color: fill }, line: { width: 0 } });
-    s.addText(txt, { x, y, w: d, h: d, align: 'center', valign: 'middle', fontSize: Math.round(d * 24), bold: true, color: col });
+  const badge = (
+    s: PptxGenJS.Slide,
+    x: number,
+    y: number,
+    d: number,
+    txt: string,
+    fill = cNavy,
+    col = W,
+  ) => {
+    s.addShape(ELL, {
+      x,
+      y,
+      w: d,
+      h: d,
+      fill: { color: fill },
+      line: { width: 0 },
+    });
+    s.addText(txt, {
+      x,
+      y,
+      w: d,
+      h: d,
+      align: 'center',
+      valign: 'middle',
+      fontSize: Math.round(d * 24),
+      bold: true,
+      color: col,
+    });
   };
 
   function pie(slide: PptxGenJS.Slide, numero: number) {
     rule(slide, MX, 7.0, CW, cLine, 0.012);
-    slide.addText(`${empresa.razonSocial}  ·  Hoja de Ruta  ·  PPT HR Solutions`, {
-      x: MX,
-      y: 7.08,
-      w: 10,
-      h: 0.3,
-      fontSize: 8,
-      color: cGray,
-    });
+    slide.addText(
+      `${empresa.razonSocial}  ·  Hoja de Ruta  ·  PPT HR Solutions`,
+      {
+        x: MX,
+        y: 7.08,
+        w: 10,
+        h: 0.3,
+        fontSize: 8,
+        color: cGray,
+      },
+    );
     slide.addText(String(numero).padStart(2, '0'), {
       x: 12.23,
       y: 7.08,
@@ -159,8 +198,22 @@ export async function renderPptx(
   const s1 = pptx.addSlide();
   s1.background = { color: cNavy };
   // Deco: aro tenue arriba-derecha + espina mint a la izquierda.
-  s1.addShape(ELL, { x: 9.4, y: -1.9, w: 5.4, h: 5.4, fill: { color: cNavy2 }, line: { width: 0 } });
-  s1.addShape(ELL, { x: 10.6, y: -0.7, w: 3, h: 3, fill: { color: cNavy }, line: { width: 0 } });
+  s1.addShape(ELL, {
+    x: 9.4,
+    y: -1.9,
+    w: 5.4,
+    h: 5.4,
+    fill: { color: cNavy2 },
+    line: { width: 0 },
+  });
+  s1.addShape(ELL, {
+    x: 10.6,
+    y: -0.7,
+    w: 3,
+    h: 3,
+    fill: { color: cNavy },
+    line: { width: 0 },
+  });
   rule(s1, 0, 0, 0.16, cMint, 7.5);
   s1.addText('PPT HR SOLUTIONS  ·  PLAN DE ACCIÓN', {
     x: 0.78,
@@ -210,20 +263,30 @@ export async function renderPptx(
     bold: true,
     color: W,
   });
-  s1.addText(`${empresa.tamano} · ${empresa.sector} · ${contenido.portada.fecha}`, {
-    x: 0.78,
-    y: 5.44,
-    w: 11.5,
-    h: 0.35,
-    fontSize: 12,
-    color: 'A9B6C4',
-  });
+  s1.addText(
+    `${empresa.tamano} · ${empresa.sector} · ${contenido.portada.fecha}`,
+    {
+      x: 0.78,
+      y: 5.44,
+      w: 11.5,
+      h: 0.35,
+      fontSize: 12,
+      color: 'A9B6C4',
+    },
+  );
   // Pill de nivel de madurez.
-  card(s1, 0.78, 5.95, 6.4, 0.52, { fill: cNavy2, r: 0.26, line: { color: cMint, width: 1 } });
+  card(s1, 0.78, 5.95, 6.4, 0.52, {
+    fill: cNavy2,
+    r: 0.26,
+    line: { color: cMint, width: 1 },
+  });
   s1.addText(
     [
       { text: 'Nivel de madurez global   ', options: { color: cNavySoft } },
-      { text: contenido.portada.nivelMadurezGlobal, options: { color: cMint, bold: true } },
+      {
+        text: contenido.portada.nivelMadurezGlobal,
+        options: { color: cMint, bold: true },
+      },
     ],
     { x: 1.0, y: 5.95, w: 6.1, h: 0.52, fontSize: 12, valign: 'middle' },
   );
@@ -296,21 +359,52 @@ export async function renderPptx(
     card(s2, x, bxY, bxW, bxH, {
       fill,
       r: 0.12,
-      line: i === 3 ? { color: cMint, width: 2.25 } : { color: esInforme ? 'BEE7D4' : cNavy, width: 1 },
+      line:
+        i === 3
+          ? { color: cMint, width: 2.25 }
+          : { color: esInforme ? 'BEE7D4' : cNavy, width: 1 },
     });
-    badge(s2, x + (bxW - 0.52) / 2, bxY + 0.2, 0.52, nStr, esInforme ? cGreen : cMint, esInforme ? W : cNavy);
+    badge(
+      s2,
+      x + (bxW - 0.52) / 2,
+      bxY + 0.2,
+      0.52,
+      nStr,
+      esInforme ? cGreen : cMint,
+      esInforme ? W : cNavy,
+    );
     s2.addText(
       [
         { text: `${tit}\n`, options: { fontSize: 12.5, bold: true } },
-        { text: sub, options: { fontSize: 9.5, color: esInforme ? cGray : 'C3D0E8' } },
+        {
+          text: sub,
+          options: { fontSize: 9.5, color: esInforme ? cGray : 'C3D0E8' },
+        },
       ],
-      { x, y: bxY + 0.82, w: bxW, h: 0.7, align: 'center', valign: 'top', color: txtCol },
+      {
+        x,
+        y: bxY + 0.82,
+        w: bxW,
+        h: 0.7,
+        align: 'center',
+        valign: 'top',
+        color: txtCol,
+      },
     );
   });
   card(s2, MX, 4.85, CW, 0.72, { fill: cIce, line: null, r: 0.1 });
   s2.addText(
     'Los pasos 5 (Resolver) y 6 (Reportar) se ejecutan con la Carta Gantt y el acompañamiento. Esta Hoja de Ruta define el QUÉ; la Carta Gantt, el paso a paso del CÓMO.',
-    { x: MX + 0.25, y: 4.85, w: CW - 0.5, h: 0.72, fontSize: 10.5, italic: true, color: cGray, valign: 'middle' },
+    {
+      x: MX + 0.25,
+      y: 4.85,
+      w: CW - 0.5,
+      h: 0.72,
+      fontSize: 10.5,
+      italic: true,
+      color: cGray,
+      valign: 'middle',
+    },
   );
   pie(s2, 2);
 
@@ -321,14 +415,20 @@ export async function renderPptx(
     'Dónde estás hoy · mapa de calor',
     'Las 8 dimensiones distribuidas por nivel de madurez, de crítico (rojo) a óptimo (verde).',
   );
-  const buckets: { label: string; rango: string; head: string; chip: string }[] = [
+  const buckets: {
+    label: string;
+    rango: string;
+    head: string;
+    chip: string;
+  }[] = [
     { label: 'Crítico', rango: '< 40%', head: cRed, chip: 'F8DAD7' },
     { label: 'Básico', rango: '40–54%', head: 'C2410C', chip: 'FCE4D6' },
     { label: 'Intermedio', rango: '55–69%', head: cAmber, chip: 'FBEFD6' },
     { label: 'Avanzado', rango: '70–84%', head: cGreen, chip: 'D6F3E6' },
     { label: 'Óptimo', rango: '85%+', head: '065F46', chip: 'C6EFDF' },
   ];
-  const bucketIdx = (p: number) => (p < 40 ? 0 : p < 55 ? 1 : p < 70 ? 2 : p < 85 ? 3 : 4);
+  const bucketIdx = (p: number) =>
+    p < 40 ? 0 : p < 55 ? 1 : p < 70 ? 2 : p < 85 ? 3 : 4;
   const colGap = 0.12;
   const colW = (CW - colGap * 4) / 5;
   const colX = (i: number) => MX + i * (colW + colGap);
@@ -339,19 +439,42 @@ export async function renderPptx(
         { text: `${b.label}\n`, options: { fontSize: 12, bold: true } },
         { text: b.rango, options: { fontSize: 9, color: 'F2F5F9' } },
       ],
-      { x: colX(i), y: 1.6, w: colW, h: 0.7, align: 'center', valign: 'middle', color: W },
+      {
+        x: colX(i),
+        y: 1.6,
+        w: colW,
+        h: 0.7,
+        align: 'center',
+        valign: 'middle',
+        color: W,
+      },
     );
   });
   const stackY = [2.45, 2.45, 2.45, 2.45, 2.45];
   for (const s of datos.semaforo) {
     const idx = bucketIdx(s.porcentaje);
-    card(s3, colX(idx), stackY[idx], colW, 0.78, { fill: buckets[idx].chip, line: { color: cLine, width: 0.75 }, r: 0.08 });
+    card(s3, colX(idx), stackY[idx], colW, 0.78, {
+      fill: buckets[idx].chip,
+      line: { color: cLine, width: 0.75 },
+      r: 0.08,
+    });
     s3.addText(
       [
         { text: `${s.dimension}\n`, options: { fontSize: 8, bold: true } },
-        { text: `${Math.round(s.porcentaje)}%`, options: { fontSize: 13, bold: true } },
+        {
+          text: `${Math.round(s.porcentaje)}%`,
+          options: { fontSize: 13, bold: true },
+        },
       ],
-      { x: colX(idx) + 0.06, y: stackY[idx], w: colW - 0.12, h: 0.78, align: 'center', valign: 'middle', color: cNavy },
+      {
+        x: colX(idx) + 0.06,
+        y: stackY[idx],
+        w: colW - 0.12,
+        h: 0.78,
+        align: 'center',
+        valign: 'middle',
+        color: cNavy,
+      },
     );
     stackY[idx] += 0.88;
   }
@@ -368,10 +491,23 @@ export async function renderPptx(
   card(s4, MX, 1.56, CW, 0.5, { fill: 'EAF7F1', line: null, r: 0.1 });
   s4.addText(
     [
-      { text: 'EJEMPLO REAL  ', options: { color: cGreen, bold: true, charSpacing: 1 } },
-      { text: `${empresa.razonSocial}${ej ? ` · ${ej.accion}` : ''}`, options: { color: cNavy, bold: true } },
+      {
+        text: 'EJEMPLO REAL  ',
+        options: { color: cGreen, bold: true, charSpacing: 1 },
+      },
+      {
+        text: `${empresa.razonSocial}${ej ? ` · ${ej.accion}` : ''}`,
+        options: { color: cNavy, bold: true },
+      },
     ],
-    { x: MX + 0.25, y: 1.56, w: CW - 0.5, h: 0.5, fontSize: 11.5, valign: 'middle' },
+    {
+      x: MX + 0.25,
+      y: 1.56,
+      w: CW - 0.5,
+      h: 0.5,
+      fontSize: 11.5,
+      valign: 'middle',
+    },
   );
   const smart: [string, string, string][] = [
     ['S', 'Específico', ej?.especifico ?? 'Qué exactamente'],
@@ -385,12 +521,34 @@ export async function renderPptx(
   const scolX = (i: number) => MX + i * (scolW + scolGap);
   smart.forEach(([letra, label, texto], i) => {
     const x = scolX(i);
-    card(s4, x, 2.35, scolW, 2.75, { fill: W, line: { color: cLine, width: 1 }, r: 0.1 });
+    card(s4, x, 2.35, scolW, 2.75, {
+      fill: W,
+      line: { color: cLine, width: 1 },
+      r: 0.1,
+    });
     // franja superior de acento
     rule(s4, x, 2.35, scolW, cMint, 0.09);
     badge(s4, x + (scolW - 0.86) / 2, 2.58, 0.86, letra, cNavy, W);
-    s4.addText(label, { x, y: 3.55, w: scolW, h: 0.32, align: 'center', fontSize: 12.5, bold: true, color: cGreen });
-    s4.addText(texto, { x: x + 0.12, y: 3.9, w: scolW - 0.24, h: 1.05, align: 'center', valign: 'top', fontSize: 9.5, color: cInk });
+    s4.addText(label, {
+      x,
+      y: 3.55,
+      w: scolW,
+      h: 0.32,
+      align: 'center',
+      fontSize: 12.5,
+      bold: true,
+      color: cGreen,
+    });
+    s4.addText(texto, {
+      x: x + 0.12,
+      y: 3.9,
+      w: scolW - 0.24,
+      h: 1.05,
+      align: 'center',
+      valign: 'top',
+      fontSize: 9.5,
+      color: cInk,
+    });
   });
   pie(s4, 4);
 
@@ -413,28 +571,75 @@ export async function renderPptx(
   macro.forEach(([horizonte, foco, color, chip], i) => {
     const x = scolX(i);
     // Punto en la línea de tiempo.
-    s5.addShape(ELL, { x: x + scolW / 2 - 0.09, y: 2.53, w: 0.18, h: 0.18, fill: { color }, line: { color: W, width: 1.5 } });
+    s5.addShape(ELL, {
+      x: x + scolW / 2 - 0.09,
+      y: 2.53,
+      w: 0.18,
+      h: 0.18,
+      fill: { color },
+      line: { color: W, width: 1.5 },
+    });
     card(s5, x, 2.95, scolW, 0.55, { fill: color, line: null, r: 0.1 });
-    s5.addText(horizonte, { x, y: 2.95, w: scolW, h: 0.55, align: 'center', valign: 'middle', fontSize: 13, bold: true, color: W });
+    s5.addText(horizonte, {
+      x,
+      y: 2.95,
+      w: scolW,
+      h: 0.55,
+      align: 'center',
+      valign: 'middle',
+      fontSize: 13,
+      bold: true,
+      color: W,
+    });
     card(s5, x, 3.6, scolW, 1.1, { fill: chip, line: null, r: 0.1 });
-    s5.addText(foco, { x: x + 0.1, y: 3.6, w: scolW - 0.2, h: 1.1, align: 'center', valign: 'middle', fontSize: 11.5, bold: true, color: cNavy });
+    s5.addText(foco, {
+      x: x + 0.1,
+      y: 3.6,
+      w: scolW - 0.2,
+      h: 1.1,
+      align: 'center',
+      valign: 'middle',
+      fontSize: 11.5,
+      bold: true,
+      color: cNavy,
+    });
   });
   card(s5, MX, 5.05, CW, 0.72, { fill: cIce, line: null, r: 0.1 });
   s5.addText(
     'Esta Hoja de Ruta detalla lo prioritario (Mes 1 a 12) en formato SMART. El paso a paso ejecutable de cada acción vive en la Carta Gantt.',
-    { x: MX + 0.25, y: 5.05, w: CW - 0.5, h: 0.72, fontSize: 10.5, italic: true, color: cGray, valign: 'middle' },
+    {
+      x: MX + 0.25,
+      y: 5.05,
+      w: CW - 0.5,
+      h: 0.72,
+      fontSize: 10.5,
+      italic: true,
+      color: cGray,
+      valign: 'middle',
+    },
   );
   pie(s5, 5);
 
   // ── Tabla SMART (compartida por slides 6 y 7) ─────────────────────────────
   const hCell = (t: string): PptxGenJS.TableCell => ({
     text: t,
-    options: { bold: true, color: W, fill: { color: cNavy }, valign: 'middle', align: 'left' },
+    options: {
+      bold: true,
+      color: W,
+      fill: { color: cNavy },
+      valign: 'middle',
+      align: 'left',
+    },
   });
   const grupoCell = (t: string): PptxGenJS.TableRow => [
     {
       text: t.toUpperCase(),
-      options: { colspan: 6, bold: true, color: cMint, fill: { color: cNavy2 } },
+      options: {
+        colspan: 6,
+        bold: true,
+        color: cMint,
+        fill: { color: cNavy2 },
+      },
     },
   ];
   const tablaOpts: PptxGenJS.TableProps = {
@@ -449,8 +654,17 @@ export async function renderPptx(
     autoPage: false,
   };
   // Fila de datos con zebra (fondo alterno) para legibilidad.
-  const filaDatos = (celdas: PptxGenJS.TableCell[], impar: boolean): PptxGenJS.TableRow =>
-    celdas.map((c) => ({ ...c, options: { ...(c.options ?? {}), fill: c.options?.fill ?? { color: impar ? cIce : W } } }));
+  const filaDatos = (
+    celdas: PptxGenJS.TableCell[],
+    impar: boolean,
+  ): PptxGenJS.TableRow =>
+    celdas.map((c) => ({
+      ...c,
+      options: {
+        ...(c.options ?? {}),
+        fill: c.options?.fill ?? { color: impar ? cIce : W },
+      },
+    }));
 
   // ── Slide 6: plan SMART · prioritario ─────────────────────────────────────
   const s6 = pptx.addSlide();
@@ -550,7 +764,14 @@ export async function renderPptx(
   // ── Slide 8: cierre ───────────────────────────────────────────────────────
   const s8 = pptx.addSlide();
   s8.background = { color: cNavy };
-  s8.addShape(ELL, { x: 9.4, y: 3.9, w: 5.6, h: 5.6, fill: { color: cNavy2 }, line: { width: 0 } });
+  s8.addShape(ELL, {
+    x: 9.4,
+    y: 3.9,
+    w: 5.6,
+    h: 5.6,
+    fill: { color: cNavy2 },
+    line: { width: 0 },
+  });
   rule(s8, 0, 0, 0.16, cMint, 7.5);
   s8.addText('PASO 4 · RECOMENDAR', {
     x: 0.78,
@@ -598,7 +819,9 @@ export async function renderPptx(
   // contenido dañado y pide "reparar". Renumeramos los `cNvPr id` de cada slide
   // de forma secuencial para garantizar que sean únicos.
   const zip = await JSZip.loadAsync(buffer);
-  const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+  const slides = Object.keys(zip.files).filter((f) =>
+    /^ppt\/slides\/slide\d+\.xml$/.test(f),
+  );
   for (const f of slides) {
     let contador = 1;
     const xml = (await zip.file(f)!.async('string')).replace(
@@ -607,5 +830,5 @@ export async function renderPptx(
     );
     zip.file(f, xml);
   }
-  return (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer;
+  return await zip.generateAsync({ type: 'nodebuffer' });
 }

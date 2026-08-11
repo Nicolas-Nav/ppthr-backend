@@ -8,7 +8,10 @@ import { Reflector } from '@nestjs/core';
 import { Observable, tap } from 'rxjs';
 import { Request } from 'express';
 import { AuditoriaService } from '../audit/auditoria.service';
-import { AUDITORIA_KEY, AuditoriaMeta } from '../decorators/auditoria.decorator';
+import {
+  AUDITORIA_KEY,
+  AuditoriaMeta,
+} from '../decorators/auditoria.decorator';
 import { JwtPayload } from '../../modules/auth/jwt.strategy';
 
 @Injectable()
@@ -36,7 +39,7 @@ export class AuditoriaInterceptor implements NestInterceptor {
           typeof rawId === 'string'
             ? rawId
             : result && typeof result === 'object' && 'id' in result
-              ? String((result as { id: unknown }).id)
+              ? String(result.id)
               : undefined;
 
         void this.auditoriaService.registrar({

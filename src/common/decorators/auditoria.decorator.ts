@@ -9,4 +9,4 @@ export interface AuditoriaMeta {
 }
 
 export const Auditoria = (accion: AccionAuditoria, recurso: string) =>
-  SetMetadata(AUDITORIA_KEY, { accion, recurso } as AuditoriaMeta);
+  SetMetadata(AUDITORIA_KEY, { accion, recurso });

@@ -25,7 +25,11 @@ function diasEntre(desde: Date, hasta: Date): number {
 
 function campoAviso(
   hito: HitoAviso,
-): 'avisoBorrado30En' | 'avisoBorrado14En' | 'avisoBorrado7En' | 'avisoBorrado1En' {
+):
+  | 'avisoBorrado30En'
+  | 'avisoBorrado14En'
+  | 'avisoBorrado7En'
+  | 'avisoBorrado1En' {
   switch (hito) {
     case 30:
       return 'avisoBorrado30En';
