@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { IsString, Matches, MinLength } from 'class-validator';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 // Regla única de contraseña fuerte, compartida por CrearUsuarioDto,
 // ActivarUsuarioDto y RestablecerPasswordDto: mínimo 8 caracteres, al menos
@@ -13,6 +13,12 @@ export function PasswordFuerte() {
     IsString(),
     MinLength(8, {
       message: 'La contraseña debe tener al menos 8 caracteres.',
+    }),
+    // bcrypt trunca en silencio a 72 bytes: sin este tope, una contraseña de
+    // 200 caracteres es equivalente a sus primeros 72 (y una de 1 MB es un
+    // pequeño DoS de CPU por petición).
+    MaxLength(72, {
+      message: 'La contraseña no puede superar los 72 caracteres.',
     }),
     Matches(PASSWORD_REGEX, {
       message:
