@@ -28,6 +28,17 @@ describe('Recuperar contraseña (e2e)', () => {
     recuperarPassword: recuperarMock,
   };
 
+  // El token en claro solo existe en el enlace del correo (en la BD queda su
+  // hash), así que se captura cuando se emite: un test intermedio hace
+  // mockClear() y después ya no está en las llamadas del mock.
+  let tokenEnClaro = '';
+  function tokenDelCorreo(): string {
+    const llamadas = recuperarMock.mock.calls;
+    const url = llamadas[llamadas.length - 1]?.[2] as string | undefined;
+    if (url) tokenEnClaro = url.split('/restablecer/')[1];
+    return tokenEnClaro;
+  }
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -58,8 +69,10 @@ describe('Recuperar contraseña (e2e)', () => {
     expect(recuperarMock).toHaveBeenCalled();
 
     const u = await prisma.usuario.findUnique({ where: { correo } });
-    expect(u?.tokenReset).toBeTruthy();
+    // En la BD queda el HASH, no el token (F-01b).
+    expect(u?.tokenReset).toMatch(/^[a-f0-9]{64}$/);
     expect(u?.tokenResetExpira).toBeTruthy();
+    expect(u?.tokenReset).not.toBe(tokenDelCorreo());
   });
 
   it('pedir recuperación de un correo inexistente responde igual ok, sin mandar correo', async () => {
@@ -81,13 +94,13 @@ describe('Recuperar contraseña (e2e)', () => {
     const u = await prisma.usuario.findUnique({ where: { correo } });
     await request(app.getHttpServer())
       .post('/usuarios/restablecer')
-      .send({ token: u!.tokenReset, password: 'todaminuscula1' })
+      .send({ token: tokenDelCorreo(), password: 'todaminuscula1' })
       .expect(400);
   });
 
   it('ve sus datos, define una contraseña nueva y la vieja deja de servir', async () => {
-    const u = await prisma.usuario.findUnique({ where: { correo } });
-    const token = u!.tokenReset!;
+    // El token solo existe en el enlace del correo.
+    const token = tokenDelCorreo();
 
     // Sesión abierta ANTES del reset: es la del atacante en el caso que
     // motiva restablecer la contraseña.

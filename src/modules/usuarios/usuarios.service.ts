@@ -4,12 +4,25 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 
 // Coste de bcrypt. OWASP recomienda 12 hoy; subirlo no requiere migración —
 // los hashes viejos (cost 10) siguen verificándose con bcrypt.compare.
 const BCRYPT_COST = 12;
+
+/**
+ * Los tokens de un solo uso se guardan HASHEADOS.
+ *
+ * El token viaja en el enlace del correo (así funciona el flujo), pero en la
+ * base solo queda su SHA-256: un volcado de `usuarios` ya no entrega
+ * credenciales usables para tomar cuentas (F-01b). No lleva sal ni bcrypt a
+ * propósito — son 256 bits aleatorios, no contraseñas: no hay diccionario que
+ * atacar y el lookup tiene que ser una búsqueda por índice.
+ */
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 import { PrismaService } from '../../prisma/prisma.service';
 import { CorreosService } from '../correos/correos.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
@@ -104,7 +117,10 @@ export class UsuariosService {
       // Reenvío: renueva el token del usuario pendiente.
       await this.prisma.usuario.update({
         where: { id: pendiente.id },
-        data: { tokenActivacion: token, tokenActivacionExpira: expira },
+        data: {
+          tokenActivacion: hashToken(token),
+          tokenActivacionExpira: expira,
+        },
       });
     } else {
       const correoTomado = await this.findByCorreo(cs.correo);
@@ -119,7 +135,7 @@ export class UsuariosService {
           correo: cs.correo,
           rol: 'EMPRESA',
           clienteSuiteId: cs.id,
-          tokenActivacion: token,
+          tokenActivacion: hashToken(token),
           tokenActivacionExpira: expira,
         },
       });
@@ -161,7 +177,7 @@ export class UsuariosService {
 
   private async buscarPorTokenValido(token: string) {
     const u = await this.prisma.usuario.findUnique({
-      where: { tokenActivacion: token },
+      where: { tokenActivacion: hashToken(token) },
     });
     if (
       !u ||
@@ -186,7 +202,7 @@ export class UsuariosService {
       );
       await this.prisma.usuario.update({
         where: { id: u.id },
-        data: { tokenReset: token, tokenResetExpira: expira },
+        data: { tokenReset: hashToken(token), tokenResetExpira: expira },
       });
       const base =
         this.config.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
@@ -226,7 +242,7 @@ export class UsuariosService {
 
   private async buscarPorTokenResetValido(token: string) {
     const u = await this.prisma.usuario.findUnique({
-      where: { tokenReset: token },
+      where: { tokenReset: hashToken(token) },
     });
     if (!u || !u.tokenResetExpira || u.tokenResetExpira < new Date()) {
       throw new NotFoundException(

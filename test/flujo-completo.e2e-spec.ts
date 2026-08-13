@@ -222,13 +222,19 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     });
     expect(usuario.passwordHash).toBeNull();
 
+    // El token en claro solo viaja en el enlace del correo: en la BD queda su
+    // hash (F-01b). El 4º argumento de invitacionCuenta es esa url.
+    const url = correosMock.invitacionCuenta.mock.calls.at(-1)?.[3] as string;
+    const token = url.split('/activar/')[1];
+    expect(usuario.tokenActivacion).not.toBe(token);
+
     await request(app.getHttpServer())
-      .get(`/usuarios/activacion/${usuario.tokenActivacion}`)
+      .get(`/usuarios/activacion/${token}`)
       .expect(200);
 
     await request(app.getHttpServer())
       .post('/usuarios/activar')
-      .send({ token: usuario.tokenActivacion, password: passwordCliente })
+      .send({ token, password: passwordCliente })
       .expect(201);
   });
 

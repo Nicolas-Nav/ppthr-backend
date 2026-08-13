@@ -31,6 +31,13 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
     invitacionCuenta: invitacionMock,
   };
 
+  // El enlace es el 4º argumento de invitacionCuenta(correo, nombre, empresa, url).
+  function tokenDelCorreo(): string {
+    const llamadas = invitacionMock.mock.calls;
+    const url = llamadas[llamadas.length - 1]?.[3] as string;
+    return url.split('/activar/')[1];
+  }
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -105,7 +112,10 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
 
     const u = await prisma.usuario.findFirst({ where: { clienteSuiteId } });
     expect(u?.passwordHash).toBeNull();
-    expect(u?.tokenActivacion).toBeTruthy();
+    // En la BD queda el HASH del token, no el token (F-01b): 64 hex, y
+    // distinto del que viaja en el enlace del correo.
+    expect(u?.tokenActivacion).toMatch(/^[a-f0-9]{64}$/);
+    expect(u?.tokenActivacion).not.toBe(tokenDelCorreo());
   });
 
   it('login antes de activar => 401 (cuenta no activada)', async () => {
@@ -122,8 +132,8 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
   });
 
   it('el cliente ve sus datos, define la contraseña y hace login', async () => {
-    const u = await prisma.usuario.findFirst({ where: { clienteSuiteId } });
-    const token = u!.tokenActivacion!;
+    // El token solo existe en el enlace del correo: en la BD está hasheado.
+    const token = tokenDelCorreo();
 
     const datos = await request(app.getHttpServer())
       .get(`/usuarios/activacion/${token}`)
