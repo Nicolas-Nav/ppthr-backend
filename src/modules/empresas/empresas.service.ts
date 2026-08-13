@@ -145,19 +145,44 @@ export class EmpresasService {
 
   findAll() {
     return this.prisma.empresa.findMany({
-      include: { diagnosticos: true },
+      include: {
+        diagnosticos: true,
+        // Solo el id: el listado únicamente necesita saber si es ClienteSuite,
+        // no sus datos. Traer la relación entera sería cargar el contacto y el
+        // correo de cada cliente en una tabla que no los muestra.
+        clienteSuite: { select: { id: true } },
+      },
     });
   }
 
-  findOne(id: number) {
-    return this.prisma.empresa.findUnique({
+  async findOne(id: number) {
+    const empresa = await this.prisma.empresa.findUnique({
       where: { id },
       include: {
         diagnosticos: true,
         solicitudes: true,
-        clienteSuite: { include: { marcoEstrategico: true } },
+        clienteSuite: {
+          include: {
+            marcoEstrategico: true,
+            // Solo para saber si ya activó: nunca se devuelven los usuarios ni,
+            // por supuesto, su passwordHash.
+            usuarios: { select: { passwordHash: true } },
+          },
+        },
       },
     });
+    if (!empresa?.clienteSuite) return empresa;
+
+    // `cuentaActiva` le dice al panel si la invitación ya se usó, para mostrar
+    // "Reenviar invitación" solo mientras siga pendiente.
+    const { usuarios, ...clienteSuite } = empresa.clienteSuite;
+    return {
+      ...empresa,
+      clienteSuite: {
+        ...clienteSuite,
+        cuentaActiva: usuarios.some((u) => u.passwordHash !== null),
+      },
+    };
   }
 
   // El rut es único en Empresa: se busca por el formato normalizado para que

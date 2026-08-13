@@ -2,15 +2,22 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UsuariosService } from '../usuarios/usuarios.service';
 import { CrearClienteSuiteDto } from './dto/crear-cliente-suite.dto';
 import type { JwtPayload } from '../auth/jwt.strategy';
 
 @Injectable()
 export class ClientesSuiteService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ClientesSuiteService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly usuarios: UsuariosService,
+  ) {}
 
   // Un usuario EMPRESA solo puede ver su propio ClienteSuite.
   private assertPropietario(user: JwtPayload, clienteSuiteId: number) {
@@ -33,7 +40,7 @@ export class ClientesSuiteService {
       throw new BadRequestException('Esta empresa ya es ClienteSuite');
     }
 
-    return this.prisma.clienteSuite.create({
+    const clienteSuite = await this.prisma.clienteSuite.create({
       data: {
         empresaId: empresa.id,
         razonSocial: empresa.razonSocial,
@@ -42,6 +49,25 @@ export class ClientesSuiteService {
         correo: dto.correo ?? empresa.correo,
       },
     });
+
+    // La invitación sale en el mismo paso: antes era un segundo botón y quedaba
+    // gente convertida que nunca podía entrar porque nadie lo apretaba.
+    //
+    // Best-effort a propósito: si el correo está mal escrito o ya lo usa otro
+    // usuario, la conversión igual queda hecha. Fallar acá dejaría sin convertir
+    // a un cliente que ya pagó por un problema de correo. Se devuelve el
+    // resultado para que el panel avise que hay que reenviarla.
+    let invitacionEnviada = false;
+    try {
+      await this.usuarios.invitar(clienteSuite.id);
+      invitacionEnviada = true;
+    } catch (error) {
+      this.logger.warn(
+        `ClienteSuite ${clienteSuite.id} creado, pero no se pudo enviar la invitación: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+
+    return { ...clienteSuite, invitacionEnviada };
   }
 
   async findOne(id: number, user: JwtPayload) {
