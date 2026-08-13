@@ -71,9 +71,9 @@ export class CreateEmpresaDto {
   industriaCliente?: string;
 
   // @MaxLength en todos los campos de texto: sin tope, un `razonSocial` de miles
-// de caracteres entra al prompt de Claude (prompt injection, F-06) y al HTML
-// del correo que recibe el admin.
-// Consentimiento Ley 21.719: obligatorio. Debe llegar en true — sin él no se
+  // de caracteres entra al prompt de Claude (prompt injection, F-06) y al HTML
+  // del correo que recibe el admin.
+  // Consentimiento Ley 21.719: obligatorio. Debe llegar en true — sin él no se
   // crea la empresa (la fecha se estampa en el servicio, no la manda el cliente).
   @IsBoolean({ message: 'El consentimiento debe ser un valor booleano.' })
   @Equals(true, {

@@ -77,7 +77,7 @@ export class CorreosService {
    * remitente y la marca legítimos de PPT HR. Phishing con la máxima
    * credibilidad contra la cuenta de más privilegio (hallazgo F-10).
    */
-  private esc(valor: unknown): string {
+  private esc(valor: string | number | null | undefined): string {
     return String(valor ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')

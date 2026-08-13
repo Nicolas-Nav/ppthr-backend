@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { Auditoria } from '../../common/decorators/auditoria.decorator';
 import { EncuestasService } from './encuestas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,6 +32,7 @@ export class EncuestasController {
 
   // Rehacer el diagnóstico: público como el resto de las rutas :token, pero
   // autorizado por el token de un diagnóstico anterior de la misma empresa.
+  @Auditoria('CREAR', 'diagnosticos')
   @Post(':token/rehacer')
   rehacer(@Param('token') token: string) {
     return this.encuestasService.rehacer(token);
@@ -42,6 +44,7 @@ export class EncuestasController {
   // Holgado pero acotado: sin límite, esta ruta y /progreso eran DoS gratis
   // (F-05). Una encuesta real hace ~194 POST seguidos, de ahí los 300.
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
+  @Auditoria('LEER', 'diagnosticos')
   @Get(':token')
   obtenerDiagnostico(@Param('token') token: string) {
     return this.encuestasService.obtenerDiagnostico(token);
@@ -78,6 +81,7 @@ export class EncuestasController {
 
   // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token (la
   // usa el botón en la página de Resultados). El Ejecutivo es gratuito.
+  @Auditoria('EXPORTAR', 'informes_generados')
   @Get(':token/informe-ejecutivo')
   async descargarEjecutivo(
     @Param('token') token: string,
