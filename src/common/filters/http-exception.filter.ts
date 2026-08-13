@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
+import { urlSegura } from '../log-url';
 
 /**
  * Filtro global de errores.
@@ -34,7 +35,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     const { status, message } = this.traducir(exception);
-    const ruta = `${request.method} ${request.url}`;
+    // urlSegura: varias rutas llevan un token de un solo uso en el path (F-01).
+    const ruta = `${request.method} ${urlSegura(request.url)}`;
 
     if (status >= 500) {
       // Solo acá va el stack: es el único caso que hay que ir a mirar.
