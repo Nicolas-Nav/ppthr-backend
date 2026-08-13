@@ -152,6 +152,8 @@ export class UsuariosService {
         passwordHash,
         tokenActivacion: null,
         tokenActivacionExpira: null,
+        // Invalida cualquier sesión previa de esta cuenta (F-08).
+        tokenVersion: { increment: 1 },
       },
     });
     return { ok: true };
@@ -213,6 +215,10 @@ export class UsuariosService {
         passwordHash,
         tokenReset: null,
         tokenResetExpira: null,
+        // Corta todas las sesiones abiertas: si se restablece la contraseña
+        // porque la cuenta estaba comprometida, el token del atacante deja de
+        // servir en el acto (F-08).
+        tokenVersion: { increment: 1 },
       },
     });
     return { ok: true };

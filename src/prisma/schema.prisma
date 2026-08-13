@@ -293,6 +293,12 @@ model Usuario {
   // cuenta" con la de "olvidé mi contraseña".
   tokenReset       String?   @unique
   tokenResetExpira DateTime?
+  // Revocación de sesiones. El JWT lleva esta versión; JwtStrategy la compara
+  // contra la BD en cada request, así que subirla invalida al instante todos
+  // los tokens ya emitidos para este usuario. Se incrementa al cambiar la
+  // contraseña: antes, restablecerla NO cortaba la sesión del atacante, que es
+  // justo el motivo por el que uno la restablece.
+  tokenVersion    Int           @default(0)
   createdAt       DateTime      @default(now())
 
   @@map("usuarios")

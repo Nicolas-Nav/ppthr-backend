@@ -89,6 +89,20 @@ describe('Recuperar contraseña (e2e)', () => {
     const u = await prisma.usuario.findUnique({ where: { correo } });
     const token = u!.tokenReset!;
 
+    // Sesión abierta ANTES del reset: es la del atacante en el caso que
+    // motiva restablecer la contraseña.
+    const sesionPrevia = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo, password: passwordVieja })
+      .expect(201);
+    const tokenPrevio = (sesionPrevia.body as { accessToken: string })
+      .accessToken;
+    // Con esa sesión sí se puede operar mientras siga siendo válida.
+    await request(app.getHttpServer())
+      .get('/empresas')
+      .set('Authorization', `Bearer ${tokenPrevio}`)
+      .expect(200);
+
     const datos = await request(app.getHttpServer())
       .get(`/usuarios/reset/${token}`)
       .expect(200);
@@ -112,6 +126,14 @@ describe('Recuperar contraseña (e2e)', () => {
     await request(app.getHttpServer())
       .post('/auth/login')
       .send({ correo, password: passwordVieja })
+      .expect(401);
+
+    // Lo importante (F-08): la sesión emitida antes del reset queda cortada.
+    // Hasta ago-2026 seguía funcionando hasta 24 h, así que restablecer la
+    // contraseña no expulsaba a quien la hubiera robado.
+    await request(app.getHttpServer())
+      .get('/empresas')
+      .set('Authorization', `Bearer ${tokenPrevio}`)
       .expect(401);
   });
 });
