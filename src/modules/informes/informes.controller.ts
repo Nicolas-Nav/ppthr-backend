@@ -2,12 +2,14 @@ import {
   Controller,
   Get,
   Param,
+  ParseEnumPipe,
   ParseIntPipe,
   Patch,
   Post,
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { TipoInforme } from '@prisma/client';
 import type { Response } from 'express';
 import { InformesService } from './informes.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -28,7 +30,10 @@ export class InformesController {
   @Auditoria('CREAR', 'informes_generados')
   generar(
     @Param('diagnosticoId', ParseIntPipe) diagnosticoId: number,
-    @Param('tipo') tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
+    // ParseEnumPipe y no solo el tipo de TS: la unión desaparece en runtime,
+    // así que un tipo inventado llegaba hasta Claude (llamada real, ~1 min y
+    // coste) para recién fallar en Prisma (F-15).
+    @Param('tipo', new ParseEnumPipe(TipoInforme)) tipo: TipoInforme,
   ) {
     return this.informesService.generar(diagnosticoId, tipo);
   }

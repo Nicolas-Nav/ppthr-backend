@@ -10,6 +10,7 @@ import { CorreosService } from '../correos/correos.service';
 import { CatalogosService } from '../catalogos/catalogos.service';
 import { EncuestasService } from '../encuestas/encuestas.service';
 import { normalizarRut } from '../../common/rut';
+import { VERSION_POLITICA_VIGENTE } from '../../common/politica';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
@@ -66,6 +67,9 @@ export class EmpresasService {
         sector,
         areaServicio: areaServicio || null,
         industriaCliente: industriaCliente || null,
+        // La versión y la fecha las estampa el servidor: son la prueba de qué
+        // texto aceptó el titular, así que no pueden venir del cliente (F-11).
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         fechaConsentimiento: new Date(),
       },
     });
@@ -129,7 +133,7 @@ export class EmpresasService {
         areaServicio: datos.areaServicio || null,
         industriaCliente: datos.industriaCliente || null,
         aceptoPrivacidad: datos.aceptoPrivacidad,
-        versionPolitica: datos.versionPolitica,
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         fechaConsentimiento: new Date(),
       },
     });

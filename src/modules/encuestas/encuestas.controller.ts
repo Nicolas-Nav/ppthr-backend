@@ -7,7 +7,7 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { EncuestasService } from './encuestas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -39,13 +39,15 @@ export class EncuestasController {
   // Responder el diagnóstico son muchas peticiones (una por pregunta, ~194) en
   // poco tiempo: se exime del límite global (va protegido por el token). Sin
   // esto, una encuesta larga se cortaría a mitad con 429.
-  @SkipThrottle()
+  // Holgado pero acotado: sin límite, esta ruta y /progreso eran DoS gratis
+  // (F-05). Una encuesta real hace ~194 POST seguidos, de ahí los 300.
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Get(':token')
   obtenerDiagnostico(@Param('token') token: string) {
     return this.encuestasService.obtenerDiagnostico(token);
   }
 
-  @SkipThrottle()
+  @Throttle({ default: { ttl: 60_000, limit: 300 } })
   @Post(':token/respuestas')
   guardarRespuesta(
     @Param('token') token: string,
@@ -54,7 +56,7 @@ export class EncuestasController {
     return this.encuestasService.guardarRespuesta(token, dto);
   }
 
-  @SkipThrottle()
+  @Throttle({ default: { ttl: 60_000, limit: 120 } })
   @Get(':token/progreso')
   progreso(@Param('token') token: string) {
     return this.encuestasService.obtenerProgreso(token);
@@ -68,7 +70,7 @@ export class EncuestasController {
   // Estado liviano (sin renderizar el PDF) para que el frontend haga polling
   // mientras el Informe Ejecutivo se genera en segundo plano tras finalizar
   // (ver EncuestasService.generarInformeYAvisar). Puede pollearse seguido.
-  @SkipThrottle()
+  @Throttle({ default: { ttl: 60_000, limit: 120 } })
   @Get(':token/informe-ejecutivo/estado')
   estadoInformeEjecutivo(@Param('token') token: string) {
     return this.encuestasService.estadoEjecutivo(token);

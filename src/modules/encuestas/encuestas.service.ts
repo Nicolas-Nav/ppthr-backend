@@ -91,7 +91,23 @@ export class EncuestasService {
     const diagnostico = await this.getDiagnosticoPorToken(token);
     return this.prisma.diagnostico.findUnique({
       where: { id: diagnostico.id },
-      include: { empresa: true, dimensionResultados: true },
+      include: {
+        // select explícito y no `empresa: true`: la página pública de
+        // resultados solo necesita identificar a la empresa. Con la relación
+        // entera viajaban RUT, contacto, correo, teléfono y el registro de
+        // consentimiento a cualquiera que tuviera el token (F-14).
+        empresa: {
+          select: {
+            id: true,
+            razonSocial: true,
+            tamano: true,
+            sector: true,
+            rubro: true,
+            nTrabajadores: true,
+          },
+        },
+        dimensionResultados: true,
+      },
     });
   }
 
