@@ -41,6 +41,9 @@ jest.mock('pptxgenjs', () => {
       addShape: jest.fn(),
       addText: jest.fn(),
       addTable: jest.fn(),
+      // addImage lo usa la Hoja de Ruta desde ago-2026 (logotipo de la portada
+      // y diagrama SMART). Sin él en el mock, el render se caía con 500.
+      addImage: jest.fn(),
       background: undefined,
     }),
     write: jest.fn().mockImplementation(async () => {
