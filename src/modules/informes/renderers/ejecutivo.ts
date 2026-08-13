@@ -854,14 +854,25 @@ export async function renderPdf(
       doc.moveDown(0.3);
       doc.x = izq;
     }
-    saltoSiHaceFalta(120);
+    // La banda se mide antes de dibujarla: los títulos los escribe Claude y
+    // varios no caben en una línea. Con el alto fijo de 24 pt que había antes,
+    // la segunda línea quedaba fuera de la banda y encima del texto de abajo
+    // ("...anticipar riesgos de / talento" salía cortado).
+    doc.font('Helvetica-Bold').fontSize(11);
+    // -8 para que el título no se meta bajo el plazo de la derecha.
+    const anchoTitulo = anchoUtil * 0.7 - 8;
+    const altoBarra = Math.max(
+      24,
+      doc.heightOfString(ficha.titulo, { width: anchoTitulo }) + 12,
+    );
+    saltoSiHaceFalta(96 + altoBarra);
     const yBarra = doc.y;
-    doc.rect(izq, yBarra, anchoUtil, 24).fill(color);
+    doc.rect(izq, yBarra, anchoUtil, altoBarra).fill(color);
     doc
       .fillColor('#FFFFFF')
       .font('Helvetica-Bold')
       .fontSize(11)
-      .text(ficha.titulo, izq + 8, yBarra + 6, { width: anchoUtil * 0.7 });
+      .text(ficha.titulo, izq + 8, yBarra + 6, { width: anchoTitulo });
     // Plazo a la derecha, en itálica.
     doc
       .fillColor('#FFFFFF')
@@ -871,7 +882,7 @@ export async function renderPdf(
         width: anchoUtil * 0.3 - 8,
         align: 'right',
       });
-    doc.y = yBarra + 24 + 6;
+    doc.y = yBarra + altoBarra + 6;
     doc.x = izq;
     linea('El problema: ', ficha.problema, NAVY);
     linea('Por qué importa: ', ficha.porQueImporta, NAVY);
