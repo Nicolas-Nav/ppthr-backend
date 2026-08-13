@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
@@ -139,7 +140,7 @@ describe('Flujo de encuesta (e2e)', () => {
       .send({
         razonSocial: 'Smoke Test SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.805-5',
         tamano: 'Pequeña',
         sector: 'Servicios',
@@ -498,7 +499,7 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       .send({
         razonSocial: 'Smoke Test Global Score SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.806-3',
         tamano: 'Pequeña',
         sector: 'Servicios',
@@ -608,7 +609,7 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
       .send({
         razonSocial: 'Smoke Test Multa Implicita SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.807-1',
         tamano: 'Pequeña',
         sector: 'Servicios',

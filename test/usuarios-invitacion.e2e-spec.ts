@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
@@ -50,7 +51,7 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
       .send({
         razonSocial: 'Smoke Invitacion SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.812-8',
         tamano: 'Pequeña',
         sector: 'Servicios',

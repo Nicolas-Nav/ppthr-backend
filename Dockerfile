@@ -5,7 +5,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: build ──
-FROM node:20-slim AS build
+FROM node:22-slim AS build
 WORKDIR /app
 
 # openssl → Prisma; python3/make/g++ → compilar bcrypt (binding nativo).
@@ -26,7 +26,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # ── Stage 2: runtime ──
-FROM node:20-slim AS runtime
+FROM node:22-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -36,10 +36,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
 
 # Copia solo lo necesario para ejecutar (dist incluye los assets de informes,
 # copiados por nest-cli). node_modules ya viene con el cliente Prisma generado.
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/package.json ./package.json
-COPY --from=build /app/src/prisma ./src/prisma
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --from=build --chown=node:node /app/src/prisma ./src/prisma
+
+# Sin esto el proceso corre como root dentro del contenedor: si algo lo
+# compromete, arranca con todos los privilegios en vez de ninguno. La imagen
+# node ya trae el usuario `node` sin privilegios (F-16).
+USER node
 
 # Cloud Run inyecta PORT=8080; la app lo lee vía app.config.
 EXPOSE 8080

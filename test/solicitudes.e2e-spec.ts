@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
@@ -49,7 +50,7 @@ describe('Solicitudes (e2e)', () => {
       .send({
         razonSocial: 'Smoke Test Solicitudes SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.811-K',
         tamano: 'Pequeña',
         sector: 'Servicios',

@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ClaudeService } from '../src/modules/claude/claude.service';
@@ -207,7 +208,7 @@ describe('Informes (e2e)', () => {
       .send({
         razonSocial: 'Smoke Test Informes SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.809-8',
         tamano: 'Pequeña',
         sector: 'Servicios',

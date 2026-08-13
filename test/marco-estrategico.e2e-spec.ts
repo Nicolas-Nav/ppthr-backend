@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
@@ -39,7 +40,7 @@ describe('Marco Estratégico (e2e)', () => {
       .send({
         razonSocial: 'Smoke Test Marco SpA',
         aceptoPrivacidad: true,
-        versionPolitica: 'test',
+        versionPolitica: VERSION_POLITICA_VIGENTE,
         rut: '76.999.810-1',
         tamano: 'Pequeña',
         sector: 'Servicios',

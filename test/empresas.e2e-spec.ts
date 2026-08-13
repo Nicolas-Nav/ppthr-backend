@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { VERSION_POLITICA_VIGENTE } from '../src/common/politica';
 import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
@@ -23,7 +24,7 @@ describe('Empresas CRUD (e2e)', () => {
     const res = await request(app.getHttpServer()).post('/empresas').send({
       razonSocial: 'Smoke CRUD SpA',
       aceptoPrivacidad: true,
-      versionPolitica: 'test',
+      versionPolitica: VERSION_POLITICA_VIGENTE,
       rut,
       tamano: 'Pequeña',
       sector: 'Servicios',
