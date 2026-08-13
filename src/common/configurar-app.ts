@@ -15,6 +15,14 @@ import { HttpExceptionFilter } from './filters/http-exception.filter';
  * cambia ninguna respuesta y en los tests sería puro ruido.
  */
 export function configurarApp(app: INestApplication): void {
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      // Una propiedad no declarada ahora devuelve 400 en vez de descartarse en
+      // silencio: si el frontend manda algo que el DTO no espera, se ve.
+      forbidNonWhitelisted: true,
+    }),
+  );
   app.useGlobalFilters(new HttpExceptionFilter());
 }
