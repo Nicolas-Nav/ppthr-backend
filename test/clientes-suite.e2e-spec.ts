@@ -51,6 +51,10 @@ describe('Clientes Suite (e2e)', () => {
 
   afterAll(async () => {
     if (clienteSuiteId) {
+      // Convertir crea el usuario de la invitación: si no se borra, la próxima
+      // corrida falla con "Ya existe un usuario con ese correo" y la conversión
+      // queda sin invitar (el error es best-effort y no se ve).
+      await prisma.usuario.deleteMany({ where: { clienteSuiteId } });
       await prisma.clienteSuite.deleteMany({ where: { id: clienteSuiteId } });
     }
     if (empresaId) {
@@ -100,9 +104,15 @@ describe('Clientes Suite (e2e)', () => {
       .get(`/clientes-suite/${clienteSuiteId}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
-    const body = res.body as { empresa: { id: number }; usuarios: unknown[] };
+    const body = res.body as {
+      empresa: { id: number };
+      usuarios: { correo: string; rol: string }[];
+    };
     expect(body.empresa.id).toBe(empresaId);
-    expect(body.usuarios).toEqual([]);
+    // Convertir crea el usuario y le manda la invitación en el mismo paso
+    // (antes era un segundo botón), así que ya viene uno pendiente.
+    expect(body.usuarios).toHaveLength(1);
+    expect(body.usuarios[0].rol).toBe('EMPRESA');
   });
 
   it('trae el ClienteSuite por empresaId', async () => {
