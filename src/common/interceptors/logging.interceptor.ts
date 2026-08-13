@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Observable, tap, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { urlSegura } from '../log-url';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -21,7 +22,7 @@ export class LoggingInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap(() => {
         this.logger.log(
-          `${request.method} ${request.url} — ${Date.now() - start}ms`,
+          `${request.method} ${urlSegura(request.url)} — ${Date.now() - start}ms`,
         );
       }),
       // `tap(fn)` solo corre en el camino feliz, así que una petición que
@@ -30,7 +31,7 @@ export class LoggingInterceptor implements NestInterceptor {
       // acá solo se completa la traza con el tiempo que tardó en fallar.
       catchError((error: unknown) => {
         this.logger.warn(
-          `${request.method} ${request.url} — falló en ${Date.now() - start}ms`,
+          `${request.method} ${urlSegura(request.url)} — falló en ${Date.now() - start}ms`,
         );
         return throwError(() => error);
       }),
