@@ -56,6 +56,8 @@ export class AuthService {
       clienteSuiteId: usuario.clienteSuiteId,
       nombre: usuario.nombre,
       correo: usuario.correo,
+      // Versión de sesión: JwtStrategy la valida contra la BD en cada request.
+      ver: usuario.tokenVersion,
     };
     return { accessToken: this.jwtService.sign(payload) };
   }
