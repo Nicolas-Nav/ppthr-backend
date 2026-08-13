@@ -108,34 +108,44 @@ export class InformesService {
       );
     }
 
-    return this.prisma.informeGenerado.create({
-      data: {
-        diagnosticoId,
-        tipo,
-        contenidoJson,
-        estado: tipo === 'EJECUTIVO' ? 'ACTIVADO' : 'GENERADO',
-      },
+    // Generar es la entrega completa: el informe nace ACTIVADO (visible en el
+    // portal del cliente) y sale por correo en el mismo paso. Antes había un
+    // segundo botón "Activar" y quedaban informes generados que el cliente
+    // nunca recibía porque nadie lo apretaba.
+    const creado = await this.prisma.informeGenerado.create({
+      data: { diagnosticoId, tipo, contenidoJson, estado: 'ACTIVADO' },
     });
+
+    // El Ejecutivo no se manda: el cliente lo descarga solo desde sus
+    // resultados apenas termina el diagnóstico.
+    if (tipo !== 'EJECUTIVO') {
+      await this.enviarPorCorreo(creado.id);
+    }
+
+    return creado;
   }
 
-  // Al activar (el gate de pago de Hoja de Ruta/Carta Gantt; el Ejecutivo se
-  // activa solo), se le manda el archivo real al cliente por correo. El envío
-  // es best-effort: si falla el render o el SMTP, la activación igual queda.
-  async activar(informeId: number) {
-    const informe = await this.prisma.informeGenerado.update({
-      where: { id: informeId },
-      data: { estado: 'ACTIVADO' },
-      include: {
-        diagnostico: {
-          include: { empresa: { include: { clienteSuite: true } } },
-        },
-      },
-    });
-
-    const correo =
-      informe.diagnostico.empresa.clienteSuite?.correo ??
-      informe.diagnostico.empresa.correo;
+  /**
+   * Manda el informe ya renderizado al correo de la empresa.
+   *
+   * Best-effort a propósito: si falla el render o el SMTP se registra y se
+   * sigue. El informe ya está guardado y se puede reenviar regenerándolo o
+   * descargar desde el panel; perder la generación (que cuesta una llamada a
+   * Claude de ~1 min) por un fallo de correo sería mucho peor.
+   */
+  private async enviarPorCorreo(informeId: number): Promise<void> {
     try {
+      const informe = await this.prisma.informeGenerado.findUniqueOrThrow({
+        where: { id: informeId },
+        include: {
+          diagnostico: {
+            include: { empresa: { include: { clienteSuite: true } } },
+          },
+        },
+      });
+      const correo =
+        informe.diagnostico.empresa.clienteSuite?.correo ??
+        informe.diagnostico.empresa.correo;
       const archivo = await this.renderizarArchivo(informe);
       const frontendUrl =
         this.config.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
@@ -152,11 +162,24 @@ export class InformesService {
       );
     } catch (error) {
       this.logger.warn(
-        `No se pudo mandar el correo del informe ${informeId} activado: ${error instanceof Error ? error.message : error}`,
+        `No se pudo mandar por correo el informe ${informeId}: ${error instanceof Error ? error.message : error}`,
       );
     }
+  }
 
-    return informe;
+  // Activar deja el informe visible en el portal del cliente. El correo con el
+  // archivo ya salió al generarlo, así que acá NO se reenvía: hacerlo dejaría
+  // al cliente con dos copias del mismo documento.
+  async activar(informeId: number) {
+    return this.prisma.informeGenerado.update({
+      where: { id: informeId },
+      data: { estado: 'ACTIVADO' },
+      include: {
+        diagnostico: {
+          include: { empresa: { include: { clienteSuite: true } } },
+        },
+      },
+    });
   }
 
   // Auto-servicio: un cliente EMPRESA genera su propio Informe Ejecutivo (gratis)

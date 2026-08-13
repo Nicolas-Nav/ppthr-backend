@@ -83,8 +83,7 @@ const bufferParserSuperagent = bufferParser as unknown as ParserSuperagent;
 
 // Smoke test de generación/activación/descarga de informes: confirma que
 // los 3 formatos (PDF, PPTX, XLSX) se arman como archivos reales y no
-// vacíos, y que el gate de pago (GENERADO -> ACTIVADO) funciona para un
-// usuario EMPRESA. Corre contra Aiven y limpia los datos que crea al final.
+// vacíos, y que la empresa puede descargarlos apenas el admin los genera. Corre contra Aiven y limpia los datos que crea al final.
 describe('Informes (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -279,14 +278,14 @@ describe('Informes (e2e)', () => {
     expect(body.estado).toBe('ACTIVADO');
   });
 
-  it('genera la Hoja de Ruta, que queda GENERADO (paga, sin activar)', async () => {
+  it('genera la Hoja de Ruta, que queda ACTIVADA en el mismo paso', async () => {
     const res = await request(app.getHttpServer())
       .post(`/informes/diagnostico/${diagnosticoId}/HOJA_RUTA`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(201);
     const body = res.body as { id: number; estado: string };
     informeHojaRutaId = body.id;
-    expect(body.estado).toBe('GENERADO');
+    expect(body.estado).toBe('ACTIVADO');
   });
 
   it('genera la Carta Gantt', async () => {
@@ -296,7 +295,7 @@ describe('Informes (e2e)', () => {
       .expect(201);
     const body = res.body as { id: number; estado: string };
     informeGanttId = body.id;
-    expect(body.estado).toBe('GENERADO');
+    expect(body.estado).toBe('ACTIVADO');
   });
 
   it('EMPRESA descarga el Informe Ejecutivo (ACTIVADO) como PDF real', async () => {
@@ -310,22 +309,10 @@ describe('Informes (e2e)', () => {
     expect(buffer.subarray(0, 4).toString('utf-8')).toBe('%PDF');
   });
 
-  it('EMPRESA no puede descargar la Hoja de Ruta antes de activarla (403)', async () => {
-    await request(app.getHttpServer())
-      .post(`/informes/${informeHojaRutaId}/descargar`)
-      .set('Authorization', `Bearer ${empresaToken}`)
-      .expect(403);
-  });
-
-  it('ADMIN activa la Hoja de Ruta', async () => {
-    const res = await request(app.getHttpServer())
-      .patch(`/informes/${informeHojaRutaId}/activar`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
-    expect((res.body as { estado: string }).estado).toBe('ACTIVADO');
-  });
-
-  it('EMPRESA descarga la Hoja de Ruta ya activada como PPTX real', async () => {
+  // Ago-2026: se eliminó el paso "Activar". Generar es la entrega completa —
+  // el informe nace ACTIVADO y sale por correo—, así que la empresa puede
+  // descargarlo apenas el admin lo genera.
+  it('EMPRESA descarga la Hoja de Ruta como PPTX real, sin paso de activación', async () => {
     const res = await request(app.getHttpServer())
       .post(`/informes/${informeHojaRutaId}/descargar`)
       .set('Authorization', `Bearer ${empresaToken}`)
@@ -340,7 +327,7 @@ describe('Informes (e2e)', () => {
     expect(buffer.subarray(0, 2).toString('utf-8')).toBe('PK');
   });
 
-  it('ADMIN puede descargar la Carta Gantt aunque siga GENERADO, como XLSX real', async () => {
+  it('ADMIN puede descargar la Carta Gantt como XLSX real', async () => {
     const res = await request(app.getHttpServer())
       .post(`/informes/${informeGanttId}/descargar`)
       .set('Authorization', `Bearer ${adminToken}`)
