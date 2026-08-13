@@ -197,10 +197,17 @@ locals {
   cloudsql_conn = one(google_sql_database_instance.pg[*].connection_name)
   vm_ip         = one(google_compute_instance.pg_vm[*].network_interface[0].network_ip)
 
+  # sslmode:
+  # - cloudsql → la conexión va por SOCKET UNIX (host=/cloudsql/...) dentro de
+  #   la propia instancia de Cloud Run. El tráfico no toca la red, así que TLS
+  #   no aporta nada acá y `disable` es lo correcto. NO copiar este valor a la
+  #   otra rama.
+  # - vm → sí abre TCP contra la VM de Postgres. Va `require` para no mandar
+  #   credenciales y datos personales en claro por la subred (F-13).
   database_url = local.is_cloudsql ? (
     "postgresql://${var.db_user}:${var.db_password}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
     ) : (
-    "postgresql://${var.db_user}:${var.db_password}@${local.vm_ip}:5432/${var.db_name}?sslmode=disable"
+    "postgresql://${var.db_user}:${var.db_password}@${local.vm_ip}:5432/${var.db_name}?sslmode=require"
   )
 
   secrets = {
