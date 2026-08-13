@@ -68,9 +68,37 @@ export class CorreosService {
     }
   }
 
+  /**
+   * Escapa texto que va dentro del HTML del correo.
+   *
+   * Los datos del formulario público (razón social, contacto, rubro) se
+   * interpolaban tal cual: un `razonSocial` con etiquetas podía reescribir el
+   * correo que recibe el administrador y meterle un enlace propio, con el
+   * remitente y la marca legítimos de PPT HR. Phishing con la máxima
+   * credibilidad contra la cuenta de más privilegio (hallazgo F-10).
+   */
+  private esc(valor: unknown): string {
+    return String(valor ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // Solo http(s) y mailto: evita que una url termine siendo `javascript:` en
+  // el href de un botón.
+  private urlSegura(url: string): string {
+    return /^(https?:|mailto:)/i.test(url) ? url : '#';
+  }
+
   // Plantilla HTML de marca, a prueba de clientes de correo (tablas + estilos
   // inline, sin fuentes web ni flexbox — Gmail/Outlook las descartan). Devuelve
   // el documento completo listo para el campo "html".
+  //
+  // OJO: `parrafos` se inserta como HTML a propósito (llevan <strong> de la
+  // propia plantilla). Cualquier dato del usuario que se interpole ahí debe
+  // pasar por this.esc() en el llamador.
   private plantilla(opts: {
     titulo: string;
     preheader: string;
@@ -95,8 +123,8 @@ export class CorreosService {
                  fila,
                  i,
                ) => `<tr style="${i % 2 === 1 ? `background:${PAPER};` : ''}">
-                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:${MUTED};white-space:nowrap;vertical-align:top;">${fila.label}</td>
-                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:${INK};">${fila.valor}</td>
+                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:${MUTED};white-space:nowrap;vertical-align:top;">${this.esc(fila.label)}</td>
+                 <td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:${INK};">${this.esc(fila.valor)}</td>
                </tr>`,
              )
              .join('')}
@@ -105,18 +133,18 @@ export class CorreosService {
     const botonHtml = cta
       ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 4px;">
            <tr><td style="border-radius:10px;background:${EMERALD};">
-             <a href="${cta.url}" target="_blank"
+             <a href="${this.urlSegura(cta.url)}" target="_blank"
                 style="display:inline-block;padding:13px 26px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
-               ${cta.texto}
+               ${this.esc(cta.texto)}
              </a>
            </td></tr>
          </table>`
       : '';
 
     return `<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.esc(titulo)}</title></head>
 <body style="margin:0;padding:0;background:${PAPER};-webkit-text-size-adjust:100%;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${this.esc(preheader)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};padding:32px 12px;">
     <tr><td align="center">
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid ${LINE};font-family:Arial,Helvetica,sans-serif;">
@@ -128,7 +156,7 @@ export class CorreosService {
         <tr><td style="height:3px;background:${EMERALD};line-height:3px;font-size:0;">&nbsp;</td></tr>
         <!-- Body -->
         <tr><td style="padding:30px 32px 26px;">
-          <h1 style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.3;color:${NAVY_800};">${titulo}</h1>
+          <h1 style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.3;color:${NAVY_800};">${this.esc(titulo)}</h1>
           ${parrafosHtml}
           ${tablaHtml}
           ${botonHtml}
@@ -186,7 +214,7 @@ export class CorreosService {
         titulo,
         preheader: `${empresa.razonSocial} completó el formulario y comenzó su diagnóstico.`,
         parrafos: [
-          `<strong>${empresa.razonSocial}</strong> completó el formulario y comenzó su diagnóstico de madurez. Aún no lo termina: recibirás otro correo cuando lo complete.`,
+          `<strong>${this.esc(empresa.razonSocial)}</strong> completó el formulario y comenzó su diagnóstico de madurez. Aún no lo termina: recibirás otro correo cuando lo complete.`,
         ],
         tabla: [
           { label: 'Empresa', valor: empresa.razonSocial },
@@ -226,8 +254,8 @@ export class CorreosService {
         titulo,
         preheader: `Define tu contraseña para acceder a la Suite de ${empresaNombre}.`,
         parrafos: [
-          `Hola <strong>${nombre}</strong>,`,
-          `Creamos la cuenta de <strong>${empresaNombre}</strong> en la Suite de PPT HR Solutions. Para acceder, define tu propia contraseña con el botón de abajo.`,
+          `Hola <strong>${this.esc(nombre)}</strong>,`,
+          `Creamos la cuenta de <strong>${this.esc(empresaNombre)}</strong> en la Suite de PPT HR Solutions. Para acceder, define tu propia contraseña con el botón de abajo.`,
           'Por tu seguridad, solo tú conocerás la contraseña. El enlace vence en 7 días.',
         ],
         cta: { texto: 'Definir mi contraseña', url },
@@ -251,7 +279,7 @@ export class CorreosService {
         titulo,
         preheader: 'Define una nueva contraseña para tu cuenta.',
         parrafos: [
-          `Hola <strong>${nombre}</strong>,`,
+          `Hola <strong>${this.esc(nombre)}</strong>,`,
           'Recibimos una solicitud para restablecer la contraseña de tu cuenta. Si fuiste tú, define una nueva con el botón de abajo.',
           'Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando. El enlace vence en 1 hora.',
         ],
@@ -287,7 +315,7 @@ export class CorreosService {
         titulo,
         preheader: `${empresaNombre} solicitó ${servicio}.`,
         parrafos: [
-          `<strong>${empresaNombre}</strong> solicitó <strong>${servicio}</strong> (${montoUf} UF) desde la pantalla de resultados de su diagnóstico.`,
+          `<strong>${this.esc(empresaNombre)}</strong> solicitó <strong>${this.esc(servicio)}</strong> (${this.esc(montoUf)} UF) desde la pantalla de resultados de su diagnóstico.`,
           'La solicitud quedó registrada en estado <strong>Solicitado</strong>. Revísala en el panel para confirmarla y coordinar el pago.',
         ],
         cta: frontendUrl
@@ -320,7 +348,7 @@ export class CorreosService {
         titulo,
         preheader: 'Completaste tu diagnóstico de madurez en RR.HH.',
         parrafos: [
-          `Hola <strong>${empresaNombre}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
+          `Hola <strong>${this.esc(empresaNombre)}</strong>, ¡felicitaciones! Completaste tu Diagnóstico de Madurez en RR.HH.`,
           conInforme
             ? 'Adjunto a este correo encontrarás tu <strong>Informe Ejecutivo</strong> en PDF. También puedes verlo y descargarlo en tu página de resultados.'
             : 'Puedes ver tu diagnóstico completo en tu página de resultados. Tu <strong>Informe Ejecutivo</strong> en PDF va a quedar disponible ahí para descargar apenas esté listo.',
@@ -353,7 +381,7 @@ export class CorreosService {
         preheader:
           'Guarda este link para retomar tu diagnóstico donde lo dejaste.',
         parrafos: [
-          `Hola <strong>${empresaNombre}</strong>, empezaste tu Diagnóstico de Madurez en RR.HH.`,
+          `Hola <strong>${this.esc(empresaNombre)}</strong>, empezaste tu Diagnóstico de Madurez en RR.HH.`,
           'Puedes retomarlo donde lo dejaste con el botón de abajo. <strong>Guarda este correo</strong>: es tu única forma de volver a tu diagnóstico.',
         ],
         cta: { texto: 'Continuar mi diagnóstico', url: link },
@@ -390,8 +418,8 @@ export class CorreosService {
         titulo,
         preheader: `Sin actividad hace 24 meses: tus datos se eliminan el ${fecha}.`,
         parrafos: [
-          `Hola <strong>${empresaNombre}</strong>, no hemos tenido actividad con tu empresa en los últimos 24 meses.`,
-          `Por nuestra <strong>política de retención de datos</strong> (Ley 21.719), tu diagnóstico y tus datos de contacto se eliminarán el <strong>${fecha}</strong> (en ${diasRestantes} ${plural}).`,
+          `Hola <strong>${this.esc(empresaNombre)}</strong>, no hemos tenido actividad con tu empresa en los últimos 24 meses.`,
+          `Por nuestra <strong>política de retención de datos</strong> (Ley 21.719), tu diagnóstico y tus datos de contacto se eliminarán el <strong>${this.esc(fecha)}</strong> (en ${this.esc(diasRestantes)} ${plural}).`,
           'Si quieres conservarlos o retomar tu diagnóstico, solo tienes que escribirnos antes de esa fecha.',
         ],
         cta: {
@@ -427,7 +455,7 @@ export class CorreosService {
         titulo,
         preheader: `Tu ${nombreTipo} ya está disponible para descargar.`,
         parrafos: [
-          `Hola <strong>${empresaNombre}</strong>, tu <strong>${nombreTipo}</strong> ya está disponible.`,
+          `Hola <strong>${this.esc(empresaNombre)}</strong>, tu <strong>${this.esc(nombreTipo)}</strong> ya está disponible.`,
           'Lo encontrarás adjunto a este correo. También puedes verlo y descargarlo cuando quieras desde Mis Informes, en tu Suite.',
         ],
         cta: urlSuite
