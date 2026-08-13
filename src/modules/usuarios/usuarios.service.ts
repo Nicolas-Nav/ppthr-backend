@@ -6,6 +6,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
+
+// Coste de bcrypt. OWASP recomienda 12 hoy; subirlo no requiere migración —
+// los hashes viejos (cost 10) siguen verificándose con bcrypt.compare.
+const BCRYPT_COST = 12;
 import { PrismaService } from '../../prisma/prisma.service';
 import { CorreosService } from '../correos/correos.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
@@ -51,7 +55,7 @@ export class UsuariosService {
       throw new BadRequestException('Ya existe un usuario con ese correo');
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
     // select explícito: el passwordHash nunca sale de este método.
     return this.prisma.usuario.create({
       data: {
@@ -141,7 +145,7 @@ export class UsuariosService {
   // El cliente define su contraseña con el token; el token queda inutilizado.
   async activar(token: string, password: string) {
     const u = await this.buscarPorTokenValido(token);
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     await this.prisma.usuario.update({
       where: { id: u.id },
       data: {
@@ -202,7 +206,7 @@ export class UsuariosService {
   // El cliente define una contraseña nueva con el token; el token queda inutilizado.
   async restablecer(token: string, password: string) {
     const u = await this.buscarPorTokenResetValido(token);
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     await this.prisma.usuario.update({
       where: { id: u.id },
       data: {
