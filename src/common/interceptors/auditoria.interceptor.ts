@@ -5,6 +5,7 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { createHash } from 'crypto';
 import { Observable, tap } from 'rxjs';
 import { Request } from 'express';
 import { AuditoriaService } from '../audit/auditoria.service';
@@ -35,12 +36,19 @@ export class AuditoriaInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap((result: unknown) => {
         const rawId: unknown = request.params?.id;
+        const rawToken: unknown = request.params?.token;
         const recursoId: string | undefined =
           typeof rawId === 'string'
             ? rawId
-            : result && typeof result === 'object' && 'id' in result
-              ? String(result.id)
-              : undefined;
+            : // Rutas públicas por token (encuestas, informe ejecutivo): se
+              // guarda un hash, nunca el token en claro. Si no, la propia
+              // tabla de auditoría se vuelve un almacén de credenciales
+              // válidas y reintroduce el problema que cierra F-01.
+              typeof rawToken === 'string'
+              ? `tok:${createHash('sha256').update(rawToken).digest('hex').slice(0, 16)}`
+              : result && typeof result === 'object' && 'id' in result
+                ? String(result.id)
+                : undefined;
 
         void this.auditoriaService.registrar({
           usuarioId: request.user?.sub ?? null,
