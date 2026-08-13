@@ -193,7 +193,7 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
       orderBy: { id: 'desc' },
     });
     expect(solicitud?.estado).toBe('SOLICITADO');
-    expect(Number(solicitud?.montoUf)).toBe(1);
+    expect(Number(solicitud?.montoUf)).toBe(0.5);
     expect(correosMock.avisoSolicitudPlan).toHaveBeenCalled();
   });
 

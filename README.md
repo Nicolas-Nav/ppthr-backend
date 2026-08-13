@@ -199,7 +199,7 @@ Para no ir a Aiven por datos estáticos/caros en cada request:
 
 `Solicitud` (Plan de Acción / Acompañamiento) tiene seguimiento de estado (`SOLICITADO` → `CONFIRMADO` → `PAGADO`).
 
-- **`POST /solicitudes/publica` — PÚBLICO (A1).** El cliente lo dispara desde Resultados o "Mis Informes": manda `{ token, tipoServicio }`; el **token del diagnóstico** hace de credencial (resuelve la empresa) y el **monto lo fija el sistema** por servicio (`PLAN_ACCION` = 1 UF, `ACOMPANAMIENTO` = 4 UF), nunca el cliente. Deja la solicitud en `SOLICITADO` y **avisa al admin por correo** (best-effort). Rate-limit 5/min. Va en un controller aparte para no heredar los guards de admin.
+- **`POST /solicitudes/publica` — PÚBLICO (A1).** El cliente lo dispara desde Resultados o "Mis Informes": manda `{ token, tipoServicio }`; el **token del diagnóstico** hace de credencial (resuelve la empresa) y el **monto lo fija el sistema** por servicio (`PLAN_ACCION` = 0,5 UF, `ACOMPANAMIENTO` = 4 UF), nunca el cliente. Deja la solicitud en `SOLICITADO` y **avisa al admin por correo** (best-effort). Rate-limit 5/min. Va en un controller aparte para no heredar los guards de admin.
 - `POST /solicitudes` (ADMIN) — alta manual (`empresaId`, `tipoServicio`, `montoUf`).
 - `PATCH /solicitudes/:id/estado` (ADMIN) — avanza el estado.
 - `GET /solicitudes/:id` y `GET /solicitudes/empresa/:empresaId` (ADMIN).

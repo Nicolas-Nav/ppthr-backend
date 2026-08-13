@@ -10,7 +10,7 @@ import { ActualizarEstadoSolicitudDto } from './dto/actualizar-estado-solicitud.
 // Precios fijos por servicio (UF), definidos por Patricio. El cliente NO los
 // manda: los fija el sistema para evitar manipulación.
 const PRECIOS_UF: Record<TipoServicio, number> = {
-  PLAN_ACCION: 1,
+  PLAN_ACCION: 0.5,
   ACOMPANAMIENTO: 4,
 };
 
