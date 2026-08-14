@@ -51,6 +51,33 @@ export class EncuestasService {
     });
   }
 
+  /**
+   * Reenvía al correo registrado el enlace del diagnóstico más reciente de una
+   * empresa; si no tiene ninguno, crea uno.
+   *
+   * Lo usa el alta pública cuando alguien manda un RUT que ya existe con OTRO
+   * correo (F-04): el titular real recibe su enlace y quien escribió el RUT
+   * ajeno no obtiene nada. Se reenvía el existente en vez de crear uno nuevo
+   * para que ese camino no sirva de amplificador — si no, cualquiera podría
+   * llenarle la bandeja y la tabla de diagnósticos a una empresa con solo
+   * conocer su RUT.
+   */
+  async reenviarLinkContinuacion(empresaId: number) {
+    const ultimo = await this.prisma.diagnostico.findFirst({
+      where: { empresaId },
+      orderBy: { createdAt: 'desc' },
+      include: { empresa: true },
+    });
+    if (!ultimo) return this.iniciar(empresaId);
+
+    await this.correosService.avisoLinkContinuacion(
+      ultimo.empresa.correo,
+      ultimo.empresa.razonSocial,
+      ultimo.tokenContinuacion,
+    );
+    return ultimo;
+  }
+
   // Diagnóstico nuevo para la empresa del cliente Suite con sesión. La empresa
   // sale del JWT y no de un parámetro: así no queda ningún id que el cliente
   // pueda cambiar para crear diagnósticos a nombre de otra empresa.

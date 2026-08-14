@@ -14,6 +14,12 @@ import { VERSION_POLITICA_VIGENTE } from '../../common/politica';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
+// Comparar correos sin que un cambio de mayúsculas o un espacio de más cuente
+// como "otra persona".
+function normalizarCorreo(correo: string): string {
+  return correo.trim().toLowerCase();
+}
+
 @Injectable()
 export class EmpresasService {
   constructor(
@@ -45,7 +51,11 @@ export class EmpresasService {
     const rut = normalizarRut(dto.rut);
     const existente = await this.prisma.empresa.findUnique({
       where: { rut },
-      include: { clienteSuite: { select: { id: true } } },
+      select: {
+        id: true,
+        correo: true,
+        clienteSuite: { select: { id: true } },
+      },
     });
 
     if (existente) {
@@ -57,6 +67,10 @@ export class EmpresasService {
         industriaCliente,
       });
     }
+
+    // Nota: el orden importa. Toda la lógica de "este RUT ya existe" vive en
+    // repetirDiagnostico(), que es el único punto donde se decide si se puede
+    // tocar una ficha ajena (F-04).
 
     // La fecha del consentimiento la pone el servidor (no se confía en el
     // cliente): es el respaldo con hora real de cuándo se aceptó la política.
@@ -93,19 +107,30 @@ export class EmpresasService {
    * El RUT ya existe: en vez de duplicar la empresa se le cuelga un diagnóstico
    * nuevo a la ficha que ya está.
    *
-   * Dos cuidados, porque esta ruta es pública y cualquiera puede escribir el RUT
-   * de otra empresa:
+   * Tres cuidados, porque esta ruta es pública y el RUT de una empresa chilena
+   * es información pública — cualquiera puede escribir el de otra:
    *
    * - Si la empresa ya es ClienteSuite se corta acá. Un cliente repite su
    *   diagnóstico con sesión iniciada (POST /encuestas/iniciar-sesion), no por
    *   el formulario abierto; si no, un tercero le mete diagnósticos en su cuenta
    *   con solo saberse el RUT.
+   * - **Solo el titular del correo registrado puede continuar** (F-04). Antes
+   *   se sobrescribía la ficha con lo que mandara quien llamara: se podía pisar
+   *   el contacto y el correo de un tercero —secuestrando el canal por el que
+   *   viajan su enlace de continuación y su informe— y además falsificar el
+   *   registro de consentimiento, que es justo la prueba que exige la Ley
+   *   21.719. Si el correo no coincide, no se toca nada y el enlace se manda al
+   *   correo YA registrado.
    * - Nunca se devuelven los datos que ya estaban guardados (contacto, correo,
-   *   teléfono): sería filtrar datos personales de un tercero (Ley 21.719).
-   *   Solo vuelven los campos que la persona acaba de escribir y el token.
+   *   teléfono): sería filtrar datos personales de un tercero. Solo vuelven los
+   *   campos que la persona acaba de escribir y el token.
    */
   private async repetirDiagnostico(
-    existente: { id: number; clienteSuite: { id: number } | null },
+    existente: {
+      id: number;
+      correo: string;
+      clienteSuite: { id: number } | null;
+    },
     datos: CreateEmpresaDto & {
       sector: string;
       areaServicio: string;
@@ -115,6 +140,23 @@ export class EmpresasService {
     if (existente.clienteSuite) {
       throw new ConflictException(
         'Esta empresa ya tiene una cuenta en PPT HR. Inicia sesión para hacer un diagnóstico nuevo.',
+      );
+    }
+
+    const mismoTitular =
+      normalizarCorreo(datos.correo) === normalizarCorreo(existente.correo);
+
+    if (!mismoTitular) {
+      // Se le manda el enlace al correo registrado, no al que vino en la
+      // petición: así el titular real puede retomar su diagnóstico y quien
+      // escribió el RUT ajeno no obtiene nada. El mensaje no revela cuál es
+      // ese correo (sería filtrar un dato personal). Se reenvía el enlace del
+      // diagnóstico que YA existe: crear uno nuevo acá convertiría esta ruta en
+      // un amplificador de correos y de filas contra el titular, porque
+      // cualquiera puede repetir el envío sabiéndose solo el RUT.
+      await this.encuestasService.reenviarLinkContinuacion(existente.id);
+      throw new ConflictException(
+        'Ya existe un diagnóstico para este RUT. Le enviamos un enlace para retomarlo al correo registrado.',
       );
     }
 
