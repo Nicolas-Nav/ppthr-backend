@@ -8,6 +8,7 @@ import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { borrarEmpresaPorRut } from './utils/limpieza';
+import { cookieDeSesion, csrfDe } from './utils/sesion';
 
 // Smoke test de creación de usuarios (admin/empresa) y login. Corre contra
 // Aiven y limpia los datos que crea al final.
@@ -165,13 +166,18 @@ describe('Usuarios (e2e)', () => {
       .expect(400);
   });
 
-  it('hace login con el usuario recién creado y devuelve accessToken', async () => {
+  it('hace login y abre la sesión en una cookie HttpOnly', async () => {
+    // Con la cuenta EMPRESA: el login de un ADMIN ya no entrega sesión de una
+    // vez, pide el código del segundo factor (ver mfa.e2e-spec.ts).
     const res = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ correo: 'admin-smoke@ppthr.cl', password: 'Password123' })
+      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'Password123' })
       .expect(201);
-    const body = res.body as { accessToken: string };
-    expect(body.accessToken).toBeDefined();
+
+    // Desde F-02b el token NO vuelve en el cuerpo: va en cookie HttpOnly para
+    // que un XSS no pueda leerlo.
+    expect(cookieDeSesion(res)).toMatch(/HttpOnly/i);
+    expect(JSON.stringify(res.body)).not.toMatch(/eyJ/);
   });
 
   it('rechaza login con password incorrecta', async () => {
@@ -182,14 +188,14 @@ describe('Usuarios (e2e)', () => {
   });
 
   it('rechaza crear usuario con un token de rol EMPRESA (no ADMIN)', async () => {
-    const empresaToken = await request(app.getHttpServer())
+    const login = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'Password123' })
-      .then((res) => (res.body as { accessToken: string }).accessToken);
+      .send({ correo: 'empresa-smoke@ppthr.cl', password: 'Password123' });
 
     await request(app.getHttpServer())
       .post('/usuarios')
-      .set('Authorization', `Bearer ${empresaToken}`)
+      .set('Cookie', [cookieDeSesion(login), `ppthr_csrf=${csrfDe(login)}`])
+      .set('X-CSRF-Token', csrfDe(login))
       .send({
         nombre: 'Otro',
         correo: 'otro-smoke@ppthr.cl',

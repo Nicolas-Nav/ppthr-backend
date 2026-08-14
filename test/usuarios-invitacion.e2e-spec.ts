@@ -9,6 +9,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { borrarEmpresaPorRut } from './utils/limpieza';
+import { cookieDeSesion } from './utils/sesion';
 import {
   tokenDelUltimoCorreo,
   type MockDeCorreo,
@@ -153,7 +154,12 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
       .post('/auth/login')
       .send({ correo: empresaCorreo, password: 'Clave-cliente-1' })
       .expect(201);
-    expect((login.body as { accessToken: string }).accessToken).toBeDefined();
+    // El token ya no vuelve en el cuerpo: lo que confirma que la sesión quedó
+    // abierta es la cookie, y que el cuerpo identifique al usuario correcto.
+    expect(cookieDeSesion(login)).toMatch(/HttpOnly/i);
+    expect((login.body as { usuario: { correo: string } }).usuario.correo).toBe(
+      empresaCorreo,
+    );
   });
 
   it('rechaza contraseña demasiado corta (<8) al activar', async () => {

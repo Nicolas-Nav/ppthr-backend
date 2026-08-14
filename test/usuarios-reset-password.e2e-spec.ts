@@ -7,6 +7,7 @@ import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import { cookieDeSesion, loginAdminConMfa } from './utils/sesion';
 import {
   tokenDelUltimoCorreo,
   type MockDeCorreo,
@@ -25,6 +26,11 @@ describe('Recuperar contraseña (e2e)', () => {
   const recuperarMock: MockDeCorreo = jest
     .fn<Promise<void>, unknown[]>()
     .mockResolvedValue(undefined);
+  // La cuenta es ADMIN, así que su login pasa por el segundo factor y hay que
+  // poder leer el código igual que se lee el enlace de recuperación.
+  const codigoMock: MockDeCorreo = jest
+    .fn<Promise<void>, unknown[]>()
+    .mockResolvedValue(undefined);
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
@@ -32,6 +38,7 @@ describe('Recuperar contraseña (e2e)', () => {
     avisoSolicitudPlan: jest.fn().mockResolvedValue(undefined),
     invitacionCuenta: jest.fn().mockResolvedValue(undefined),
     recuperarPassword: recuperarMock,
+    codigoAcceso: codigoMock,
   };
 
   // El token en claro solo existe en el enlace del correo (en la BD queda su
@@ -109,16 +116,17 @@ describe('Recuperar contraseña (e2e)', () => {
 
     // Sesión abierta ANTES del reset: es la del atacante en el caso que
     // motiva restablecer la contraseña.
-    const sesionPrevia = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo, password: passwordVieja })
-      .expect(201);
-    const tokenPrevio = (sesionPrevia.body as { accessToken: string })
-      .accessToken;
+    const sesionPrevia = await loginAdminConMfa(
+      app.getHttpServer(),
+      codigoMock,
+      correo,
+      passwordVieja,
+    );
+    const cookiePrevia = cookieDeSesion(sesionPrevia);
     // Con esa sesión sí se puede operar mientras siga siendo válida.
     await request(app.getHttpServer())
       .get('/empresas')
-      .set('Authorization', `Bearer ${tokenPrevio}`)
+      .set('Cookie', cookiePrevia)
       .expect(200);
 
     const datos = await request(app.getHttpServer())
@@ -136,10 +144,16 @@ describe('Recuperar contraseña (e2e)', () => {
     const uDespues = await prisma.usuario.findUnique({ where: { correo } });
     expect(uDespues?.tokenReset).toBeNull();
 
-    await request(app.getHttpServer())
+    // La contraseña nueva sirve. Responde 200 y no 201 porque es una cuenta
+    // ADMIN: llega hasta el segundo factor, que es exactamente la prueba de
+    // que la contraseña se aceptó (con una incorrecta ni se emite el código).
+    const conNueva = await request(app.getHttpServer())
       .post('/auth/login')
       .send({ correo, password: passwordNueva })
-      .expect(201);
+      .expect(200);
+    expect((conNueva.body as { mfaRequerido: boolean }).mfaRequerido).toBe(
+      true,
+    );
 
     await request(app.getHttpServer())
       .post('/auth/login')
@@ -151,7 +165,7 @@ describe('Recuperar contraseña (e2e)', () => {
     // contraseña no expulsaba a quien la hubiera robado.
     await request(app.getHttpServer())
       .get('/empresas')
-      .set('Authorization', `Bearer ${tokenPrevio}`)
+      .set('Cookie', cookiePrevia)
       .expect(401);
   });
 });

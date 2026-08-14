@@ -6,7 +6,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 
 // Crea un usuario (vía service, sin pasar por el guard del controller —
 // igual que tendría que hacerse para bootstrapear el primer ADMIN real) y
-// devuelve su accessToken JWT para usar en los tests de rutas protegidas.
+// devuelve su access token JWT para usar en los tests de rutas protegidas.
 export async function crearUsuarioYLoguear(
   app: INestApplication,
   correo: string,
@@ -36,6 +36,14 @@ export async function crearUsuarioYLoguear(
     rol,
     clienteSuiteId,
   });
-  const { accessToken } = await authService.login({ correo, password });
-  return accessToken;
+  // Se llama a crearSesion() y no a login(): desde el MFA, el login de un
+  // ADMIN devuelve "hace falta el código" en vez de una sesión, y los specs
+  // que solo necesitan un token autenticado no tienen por qué pasar por el
+  // segundo factor (para eso está mfa.e2e-spec.ts).
+  //
+  // Los specs usan el header Bearer: JwtStrategy lo acepta como alternativa a
+  // la cookie, así que no hay que simular el navegador.
+  const usuario = await prisma.usuario.findUniqueOrThrow({ where: { correo } });
+  const { acceso } = await authService.crearSesion(usuario);
+  return acceso;
 }

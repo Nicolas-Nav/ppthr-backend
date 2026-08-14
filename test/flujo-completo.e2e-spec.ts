@@ -10,6 +10,7 @@ import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { limpiarEmpresa, borrarEmpresaPorRut } from './utils/limpieza';
+import { cookieDeSesion } from './utils/sesion';
 import {
   tokenDelUltimoCorreo,
   type MockDeCorreo,
@@ -252,12 +253,12 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
       .post('/auth/login')
       .send({ correo: empresaCorreo, password: passwordCliente })
       .expect(201);
-    const clienteToken = (login.body as { accessToken: string }).accessToken;
-    expect(clienteToken).toBeDefined();
+    // La sesión viaja en cookie HttpOnly (F-02b), no en el cuerpo.
+    const sesion = cookieDeSesion(login);
 
     const cs = await request(app.getHttpServer())
       .get(`/clientes-suite/${clienteSuiteId}`)
-      .set('Authorization', `Bearer ${clienteToken}`)
+      .set('Cookie', sesion)
       .expect(200);
     const body = cs.body as {
       razonSocial: string;
