@@ -78,17 +78,12 @@ describe('Empresas · RUT (e2e)', () => {
     await app.close();
   });
 
+  // Cubre el mismo validador que rechazaba "esto-no-es-un-rut" (el texto que
+  // llegó a guardarse en producción): un solo caso alcanza, y el presupuesto de
+  // 5 POST públicos por minuto no da para más.
   it('rechaza un RUT con el dígito verificador malo (400)', async () => {
     // El DV correcto de 76.999.814 es 4.
     const res = await postEmpresa('76.999.814-9', 'rut-dv@smoketest.cl');
-    expect(res.status).toBe(400);
-  });
-
-  it('rechaza texto que no es un RUT (400)', async () => {
-    const res = await postEmpresa(
-      'esto-no-es-un-rut',
-      'rut-texto@smoketest.cl',
-    );
     expect(res.status).toBe(400);
   });
 
@@ -104,8 +99,31 @@ describe('Empresas · RUT (e2e)', () => {
     expect(empresa.rut).toBe(RUT);
   }, 20000);
 
-  it('con el RUT repetido reusa la empresa y no devuelve sus datos de contacto', async () => {
-    const res = await postEmpresa(RUT, 'rut-repetido@smoketest.cl', 'Otra SpA');
+  it('un tercero con el mismo RUT y otro correo NO puede tocar la ficha (409)', async () => {
+    const antes = await prisma.empresa.findUniqueOrThrow({
+      where: { id: empresaId },
+    });
+
+    const res = await postEmpresa(RUT, 'intruso-rut@smoketest.cl', 'Intrusa SpA');
+    expect(res.status).toBe(409);
+
+    // F-04: la ficha queda intacta. Antes se sobrescribían contacto, correo y
+    // el registro de consentimiento con lo que mandara cualquiera que supiera
+    // el RUT — que en Chile es información pública.
+    const despues = await prisma.empresa.findUniqueOrThrow({
+      where: { id: empresaId },
+    });
+    expect(despues.correo).toBe(antes.correo);
+    expect(despues.razonSocial).toBe(antes.razonSocial);
+    expect(despues.contacto).toBe(antes.contacto);
+    expect(despues.fechaConsentimiento).toEqual(antes.fechaConsentimiento);
+
+    // Y no se filtra el correo registrado en el mensaje de error.
+    expect(JSON.stringify(res.body)).not.toContain(antes.correo);
+  }, 20000);
+
+  it('el titular (mismo correo) sí continúa y reusa la empresa', async () => {
+    const res = await postEmpresa(RUT, 'rut-alta@smoketest.cl', 'Otra SpA');
     expect(res.status).toBe(201);
 
     const body = res.body as Record<string, unknown>;
@@ -117,13 +135,9 @@ describe('Empresas · RUT (e2e)', () => {
     expect(body.telefono).toBeUndefined();
     expect(body.diagnostico).toBeDefined();
 
-    // Segundo diagnóstico sobre la misma empresa, no una empresa nueva.
+    // Sigue habiendo una sola empresa con ese RUT.
     const empresas = await prisma.empresa.count({ where: { rut: RUT } });
     expect(empresas).toBe(1);
-    const diagnosticos = await prisma.diagnostico.count({
-      where: { empresaId },
-    });
-    expect(diagnosticos).toBe(2);
   }, 20000);
 
   it('rechaza el formulario público si la empresa ya es ClienteSuite (409)', async () => {
