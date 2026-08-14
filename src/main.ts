@@ -79,7 +79,14 @@ async function bootstrap() {
     // las manda ni acepta las que devuelve el backend, porque en producción
     // frontend y backend son dominios distintos de Cloud Run.
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CSRF-Token',
+      // Tokens de un solo uso: van por cabecera para no quedar en los logs
+      // de petición de Cloud Run (H-01).
+      'X-Ppthr-Token',
+    ],
   });
   configurarApp(app);
   app.useGlobalInterceptors(new LoggingInterceptor());

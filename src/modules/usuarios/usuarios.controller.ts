@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { TokenCabecera } from '../../common/token-cabecera';
 import { UsuariosService } from './usuarios.service';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto';
 import { InvitarUsuarioDto } from './dto/invitar-usuario.dto';
@@ -37,9 +38,12 @@ export class UsuariosController {
 export class ActivacionController {
   constructor(private readonly usuariosService: UsuariosService) {}
 
+  // El token va en la cabecera, no en el path (H-01): Cloud Run registra la
+  // URL completa de cada petición y ahí quedaba un token de activación válido
+  // durante 7 días, a la vista de cualquiera con acceso a los logs.
   @Throttle({ default: { ttl: 60000, limit: 10 } })
-  @Get('activacion/:token')
-  datos(@Param('token') token: string) {
+  @Get('activacion')
+  datos(@TokenCabecera() token: string) {
     return this.usuariosService.datosActivacion(token);
   }
 
@@ -57,9 +61,11 @@ export class ActivacionController {
     return this.usuariosService.recuperar(dto.correo);
   }
 
+  // Igual que activación, y acá es peor: el token de reset abre la puerta a
+  // tomar la cuenta y vive 1 hora (H-01).
   @Throttle({ default: { ttl: 60000, limit: 10 } })
-  @Get('reset/:token')
-  datosReset(@Param('token') token: string) {
+  @Get('reset')
+  datosReset(@TokenCabecera() token: string) {
     return this.usuariosService.datosReset(token);
   }
 
