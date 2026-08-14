@@ -61,6 +61,23 @@ const CREDENCIALES_INVALIDAS = 'Correo o contraseña incorrectos';
 // Mismo texto para código incorrecto, vencido, inexistente o agotado.
 const CODIGO_INVALIDO = 'El código no es válido o ya venció';
 
+/**
+ * Bloqueo por cuenta (H-02).
+ *
+ * El throttler de la aplicación cuenta por IP y vive en la MEMORIA de cada
+ * instancia: con hasta 4 instancias en Cloud Run, el límite de 10 intentos por
+ * minuto del login son en realidad hasta 40, y el contador se reinicia cada vez
+ * que la plataforma escala a cero. Un atacante repartido entre varias IP lo
+ * esquiva del todo.
+ *
+ * Esto cuenta contra la CUENTA y vive en la base, así que no depende ni de la
+ * instancia ni de la IP. 10 intentos es holgado para alguien que no se acuerda
+ * de su contraseña; 15 minutos es suficiente para que probar a ciegas deje de
+ * ser viable sin dejar a nadie fuera por el resto del día.
+ */
+const MAX_INTENTOS_LOGIN = 10;
+const MINUTOS_BLOQUEO = 15;
+
 @Injectable()
 export class AuthService {
   /**
@@ -118,6 +135,14 @@ export class AuthService {
   async login(dto: LoginDto, ip?: string): Promise<Sesion | MfaPendiente> {
     const usuario = await this.usuariosService.findByCorreo(dto.correo);
 
+    // Cuenta bloqueada: mismo mensaje y mismo código que una contraseña
+    // incorrecta. Decir "tu cuenta está bloqueada" confirmaría que el correo
+    // existe, que es justo lo que evita el hash señuelo de más abajo.
+    if (usuario?.bloqueadoHasta && usuario.bloqueadoHasta > new Date()) {
+      this.rastro('LOGIN_FALLIDO', usuario.id, ip);
+      throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
+    }
+
     // Se compara SIEMPRE, exista o no la cuenta y tenga o no contraseña: el
     // coste de CPU —y por tanto el tiempo de respuesta— es el mismo.
     const hash = usuario?.passwordHash ?? this.hashSenuelo;
@@ -130,7 +155,17 @@ export class AuthService {
       // usuarioId puede ser null (correo inexistente): igual interesa la IP,
       // que es lo que permite ver un patrón de fuerza bruta.
       this.rastro('LOGIN_FALLIDO', usuario?.id ?? null, ip);
+      if (usuario) await this.contarFalloLogin(usuario);
       throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
+    }
+
+    // Entró bien: se limpia el contador para que los fallos sueltos de días
+    // distintos no se sumen hasta bloquear a alguien que sí sabe su contraseña.
+    if (usuario.intentosLogin > 0 || usuario.bloqueadoHasta) {
+      await this.prisma.usuario.update({
+        where: { id: usuario.id },
+        data: { intentosLogin: 0, bloqueadoHasta: null },
+      });
     }
 
     // El rol ADMIN ve los datos de contacto y los diagnósticos de TODAS las
@@ -145,6 +180,32 @@ export class AuthService {
 
     this.rastro('LOGIN_OK', usuario.id, ip);
     return this.crearSesion(usuario);
+  }
+
+  /**
+   * Suma un fallo y bloquea la cuenta al llegar al tope (H-02).
+   *
+   * El contador se reinicia junto con el bloqueo: al vencer los 15 minutos la
+   * persona vuelve a tener sus 10 intentos, en vez de quedar a uno del bloqueo
+   * para siempre.
+   */
+  private async contarFalloLogin(usuario: Usuario): Promise<void> {
+    const intentos = usuario.intentosLogin + 1;
+    const bloquear = intentos >= MAX_INTENTOS_LOGIN;
+    await this.prisma.usuario.update({
+      where: { id: usuario.id },
+      data: bloquear
+        ? {
+            intentosLogin: 0,
+            bloqueadoHasta: new Date(Date.now() + MINUTOS_BLOQUEO * 60 * 1000),
+          }
+        : { intentosLogin: intentos },
+    });
+    if (bloquear) {
+      this.logger.warn(
+        `Cuenta ${usuario.id} bloqueada ${MINUTOS_BLOQUEO} min tras ${MAX_INTENTOS_LOGIN} intentos fallidos.`,
+      );
+    }
   }
 
   /**
