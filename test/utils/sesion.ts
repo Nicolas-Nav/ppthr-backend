@@ -60,10 +60,14 @@ export async function loginAdminConMfa(
   correo: string,
   password: string,
 ): Promise<Response> {
-  await request(servidor)
+  const paso1 = await request(servidor)
     .post('/auth/login')
     .send({ correo, password })
     .expect(200);
+
+  // Desde H-10 el 2.o paso exige la cookie del desafio emitida en el 1.o.
+  const desafio = cookieLlamada(paso1, 'ppthr_mfa');
+  if (!desafio) throw new Error('El login no entrego la cookie del desafio');
 
   const llamadas = codigoMock.mock.calls;
   const ultima = llamadas[llamadas.length - 1];
@@ -73,6 +77,7 @@ export async function loginAdminConMfa(
 
   return request(servidor)
     .post('/auth/mfa/verificar')
+    .set('Cookie', desafio)
     .send({ correo, codigo })
     .expect(201);
 }

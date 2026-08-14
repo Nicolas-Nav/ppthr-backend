@@ -316,6 +316,11 @@ model Usuario {
   mfaCodigoHash         String?
   mfaCodigoExpira       DateTime?
   mfaIntentos           Int            @default(0)
+  // Liga el 2º paso con el 1º (H-10). Se emite al superar la contraseña y viaja
+  // en una cookie HttpOnly: sin él, el código por sí solo abría una sesión
+  // ADMIN — el segundo factor reemplazaba al primero en vez de sumarse. Se
+  // guarda hasheado, igual que el código.
+  mfaDesafioHash        String?
   createdAt             DateTime       @default(now())
 
   @@map("usuarios")

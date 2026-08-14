@@ -28,6 +28,8 @@ export const COOKIE_ACCESO = `${PREFIJO}ppthr_sesion`;
 export const COOKIE_REFRESH = `${PREFIJO}ppthr_refresh`;
 /** No es HttpOnly a propósito: el navegador la manda sola y el servidor la lee. */
 export const COOKIE_CSRF = `${PREFIJO}ppthr_csrf`;
+/** Liga el paso 1 del login (contraseña) con el 2 (código del correo). */
+export const COOKIE_MFA = `${PREFIJO}ppthr_mfa`;
 
 /** El access token es corto porque no se puede revocar de golpe: se deja vencer. */
 export const MINUTOS_ACCESO = 15;
@@ -91,4 +93,24 @@ export function borrarCookiesSesion(res: Response, produccion: boolean): void {
   res.clearCookie(COOKIE_ACCESO, base);
   res.clearCookie(COOKIE_REFRESH, base);
   res.clearCookie(COOKIE_CSRF, { ...base, httpOnly: false });
+}
+
+/**
+ * Cookie del desafío MFA (H-10). Vive lo mismo que el código —10 minutos— y se
+ * borra al canjearlo o al fallar: no tiene por qué sobrevivir al intento.
+ */
+export function ponerCookieMfa(
+  res: Response,
+  produccion: boolean,
+  desafio: string,
+  minutos: number,
+): void {
+  res.cookie(COOKIE_MFA, desafio, {
+    ...opcionesBase(produccion),
+    maxAge: minutos * 60 * 1000,
+  });
+}
+
+export function borrarCookieMfa(res: Response, produccion: boolean): void {
+  res.clearCookie(COOKIE_MFA, opcionesBase(produccion));
 }

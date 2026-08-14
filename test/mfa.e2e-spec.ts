@@ -14,8 +14,9 @@ import type { MockDeCorreo } from './utils/token-de-correo';
  * Segundo factor por correo para el rol ADMIN.
  *
  * Se comprueba lo que importa de verdad: que la contraseña correcta **no
- * baste** para abrir sesión si el rol es ADMIN, y que EMPRESA siga entrando de
- * una sola vez (el MFA es solo para las cuentas que ven los datos de todos).
+ * baste** para abrir sesión si el rol es ADMIN, que el código tampoco baste por
+ * sí solo (H-10), y que EMPRESA siga entrando de una vez — el MFA es para las
+ * cuentas que ven los datos de todos.
  */
 describe('MFA por correo (e2e)', () => {
   let app: INestApplication<App>;
@@ -29,14 +30,28 @@ describe('MFA por correo (e2e)', () => {
   const empresaCorreo = 'empresa-mfa-smoke@ppthr.cl';
   const password = 'Password123';
 
-  /** El código que llegó por correo (2º argumento de codigoAcceso). */
+  /** El código que llegó por correo (3.er argumento de codigoAcceso). */
   function codigoEnviado(): string {
     const llamadas = codigoMock.mock.calls;
     const ultima = llamadas[llamadas.length - 1];
     if (!ultima) throw new Error('No se envió ningún código');
     const codigo = ultima[2];
-    if (typeof codigo !== 'string') throw new Error('Código no es texto');
+    if (typeof codigo !== 'string') throw new Error('El código no es texto');
     return codigo;
+  }
+
+  /**
+   * Paso 1 del login de un ADMIN. Devuelve la cookie del desafío, que es lo que
+   * liga este paso con el canje del código (H-10).
+   */
+  async function loginAdmin(): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: adminCorreo, password })
+      .expect(200);
+    const desafio = cookieLlamada(res, 'ppthr_mfa');
+    if (!desafio) throw new Error('El login no entregó la cookie del desafío');
+    return desafio;
   }
 
   beforeAll(async () => {
@@ -104,14 +119,15 @@ describe('MFA por correo (e2e)', () => {
     // Lo esencial: no se abre sesión con solo la contraseña.
     expect(cookieLlamada(res, 'ppthr_sesion')).toBeUndefined();
     expect(codigoMock).toHaveBeenCalledTimes(1);
+    // El desafío va en cookie HttpOnly y NO en el cuerpo (H-10): si viajara en
+    // el cuerpo no ataría nada, porque quien viera el código vería también esto.
+    expect(cookieLlamada(res, 'ppthr_mfa')).toMatch(/HttpOnly/i);
+    expect(JSON.stringify(res.body)).not.toContain('desafio');
   });
 
-  it('el código se guarda hasheado, nunca en claro', async () => {
+  it('el código y el desafío se guardan hasheados, nunca en claro', async () => {
     codigoMock.mockClear();
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo: adminCorreo, password })
-      .expect(200);
+    await loginAdmin();
 
     const codigo = codigoEnviado();
     const u = await prisma.usuario.findUniqueOrThrow({
@@ -119,17 +135,16 @@ describe('MFA por correo (e2e)', () => {
     });
     expect(u.mfaCodigoHash).toMatch(/^[a-f0-9]{64}$/);
     expect(u.mfaCodigoHash).not.toBe(codigo);
+    expect(u.mfaDesafioHash).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('con el código correcto sí abre la sesión', async () => {
+  it('con el código correcto y el desafío sí abre la sesión', async () => {
     codigoMock.mockClear();
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo: adminCorreo, password })
-      .expect(200);
+    const desafio = await loginAdmin();
 
     const res = await request(app.getHttpServer())
       .post('/auth/mfa/verificar')
+      .set('Cookie', desafio)
       .send({ correo: adminCorreo, codigo: codigoEnviado() })
       .expect(201);
 
@@ -139,35 +154,59 @@ describe('MFA por correo (e2e)', () => {
     );
   });
 
+  // ─── H-10 · el código por sí solo no alcanza ─────────────────────────────
+  it('el código correcto SIN la cookie del desafío no abre sesión (H-10)', async () => {
+    codigoMock.mockClear();
+    await loginAdmin();
+
+    // Es el caso realista: alguien se hace con el código —buzón comprometido,
+    // reenvío, previsualización, escáner de correo corporativo— pero no con el
+    // navegador que puso la contraseña. Antes esto entregaba una sesión ADMIN,
+    // o sea que el segundo factor reemplazaba al primero en vez de sumarse.
+    const res = await request(app.getHttpServer())
+      .post('/auth/mfa/verificar')
+      .send({ correo: adminCorreo, codigo: codigoEnviado() })
+      .expect(401);
+    expect(cookieLlamada(res, 'ppthr_sesion')).toBeUndefined();
+  });
+
+  it('un desafío que no es el de este intento tampoco sirve', async () => {
+    codigoMock.mockClear();
+    await loginAdmin();
+
+    await request(app.getHttpServer())
+      .post('/auth/mfa/verificar')
+      .set('Cookie', `ppthr_mfa=${'a'.repeat(64)}`)
+      .send({ correo: adminCorreo, codigo: codigoEnviado() })
+      .expect(401);
+  });
+
   it('el código es de un solo uso', async () => {
     codigoMock.mockClear();
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo: adminCorreo, password })
-      .expect(200);
+    const desafio = await loginAdmin();
     const codigo = codigoEnviado();
 
     await request(app.getHttpServer())
       .post('/auth/mfa/verificar')
+      .set('Cookie', desafio)
       .send({ correo: adminCorreo, codigo })
       .expect(201);
 
     await request(app.getHttpServer())
       .post('/auth/mfa/verificar')
+      .set('Cookie', desafio)
       .send({ correo: adminCorreo, codigo })
       .expect(401);
   });
 
   it('un código incorrecto no abre sesión', async () => {
     codigoMock.mockClear();
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo: adminCorreo, password })
-      .expect(200);
+    const desafio = await loginAdmin();
 
     const malo = codigoEnviado() === '000000' ? '111111' : '000000';
     const res = await request(app.getHttpServer())
       .post('/auth/mfa/verificar')
+      .set('Cookie', desafio)
       .send({ correo: adminCorreo, codigo: malo })
       .expect(401);
     expect(cookieLlamada(res, 'ppthr_sesion')).toBeUndefined();
@@ -175,16 +214,17 @@ describe('MFA por correo (e2e)', () => {
 
   it('tras 5 intentos fallidos el código se invalida (no se puede probar a ciegas)', async () => {
     codigoMock.mockClear();
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ correo: adminCorreo, password })
-      .expect(200);
+    const desafio = await loginAdmin();
     const bueno = codigoEnviado();
     const malo = bueno === '000000' ? '111111' : '000000';
 
+    // Los cinco intentos van con el mismo desafío. Esto prueba de paso que
+    // fallar NO invalida el desafío: si lo invalidara, quien teclea mal una vez
+    // se quedaría fuera pese a tener cinco intentos.
     for (let i = 0; i < 5; i++) {
       await request(app.getHttpServer())
         .post('/auth/mfa/verificar')
+        .set('Cookie', desafio)
         .send({ correo: adminCorreo, codigo: malo })
         .expect(401);
     }
@@ -192,6 +232,7 @@ describe('MFA por correo (e2e)', () => {
     // Ahora ni el código correcto sirve: hay que pedir uno nuevo.
     await request(app.getHttpServer())
       .post('/auth/mfa/verificar')
+      .set('Cookie', desafio)
       .send({ correo: adminCorreo, codigo: bueno })
       .expect(401);
   });

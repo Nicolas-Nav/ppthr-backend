@@ -18,10 +18,14 @@ import { LoginDto } from './dto/login.dto';
 import { VerificarMfaDto } from './dto/verificar-mfa.dto';
 import {
   COOKIE_CSRF,
+  COOKIE_MFA,
   COOKIE_REFRESH,
+  borrarCookieMfa,
   borrarCookiesSesion,
+  ponerCookieMfa,
   ponerCookiesSesion,
 } from './sesion';
+import { MINUTOS_VIGENCIA } from './mfa';
 import { SinTokenCsrf } from './csrf.guard';
 import type { JwtPayload } from './jwt.strategy';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -76,11 +80,15 @@ export class AuthController {
     const resultado = await this.authService.login(dto, req.ip);
 
     if (esMfaPendiente(resultado)) {
+      // El desafío va SOLO en cookie HttpOnly: si viajara en el cuerpo, quien
+      // se hiciera con el código también podría hacerse con él y no ataría
+      // nada (H-10).
+      ponerCookieMfa(res, this.produccion, resultado.desafio, MINUTOS_VIGENCIA);
       // 200 y no 201: no se creó ninguna sesión, solo se mandó un código. El
       // cuerpo no dice a qué correo fue — quien inicia sesión ya lo sabe, y
       // así no se confirma la dirección a quien solo probó una contraseña.
       res.status(HttpStatus.OK);
-      return resultado;
+      return { mfaRequerido: true };
     }
 
     return this.responderConSesion(res, resultado);
@@ -103,7 +111,16 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const sesion = await this.authService.verificarMfa(dto, req.ip);
+    const cookies = (req.cookies ?? {}) as Record<string, string | undefined>;
+    const sesion = await this.authService.verificarMfa(
+      dto,
+      cookies[COOKIE_MFA],
+      req.ip,
+    );
+    // Se retira SOLO al acertar. Borrarla también al fallar dejaría un único
+    // intento en vez de los cinco que permite el contador: quien se equivoca
+    // al teclear el código se quedaría fuera sin motivo.
+    borrarCookieMfa(res, this.produccion);
     return this.responderConSesion(res, sesion);
   }
 

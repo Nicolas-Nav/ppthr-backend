@@ -42,6 +42,8 @@ export interface Sesion {
 /** El login de un ADMIN no abre sesión: manda un código y pide el 2º paso. */
 export interface MfaPendiente {
   mfaRequerido: true;
+  /** Va a una cookie HttpOnly; nunca al cuerpo de la respuesta. */
+  desafio: string;
 }
 
 export function esMfaPendiente(r: Sesion | MfaPendiente): r is MfaPendiente {
@@ -136,22 +138,33 @@ export class AuthService {
     // la contraseña. Las cuentas EMPRESA entran de una vez — sumarles fricción
     // no protege nada que no proteja ya el aislamiento por clienteSuiteId.
     if (usuario.rol === 'ADMIN') {
-      await this.emitirCodigoMfa(usuario);
+      const desafio = await this.emitirCodigoMfa(usuario);
       this.rastro('MFA_EMITIDO', usuario.id, ip);
-      return { mfaRequerido: true };
+      return { mfaRequerido: true, desafio };
     }
 
     this.rastro('LOGIN_OK', usuario.id, ip);
     return this.crearSesion(usuario);
   }
 
-  /** Genera el código, lo guarda hasheado y lo manda por correo. */
-  private async emitirCodigoMfa(usuario: Usuario): Promise<void> {
+  /**
+   * Genera el código, lo guarda hasheado, lo manda por correo y devuelve el
+   * **desafío** que liga este paso con el siguiente (H-10).
+   *
+   * El desafío viaja en una cookie HttpOnly y nunca en el cuerpo: es lo que
+   * demuestra que quien canjea el código es el mismo navegador que superó la
+   * contraseña. Sin él, a quien se le filtrara el código —un buzón
+   * comprometido, un reenvío, el escáner de correo de la empresa— le bastaba
+   * eso para abrir una sesión ADMIN sin saber la contraseña.
+   */
+  private async emitirCodigoMfa(usuario: Usuario): Promise<string> {
     const codigo = generarCodigo();
+    const desafio = randomBytes(32).toString('hex');
     await this.prisma.usuario.update({
       where: { id: usuario.id },
       data: {
         mfaCodigoHash: hashearCodigo(codigo),
+        mfaDesafioHash: hashear(desafio),
         mfaCodigoExpira: vencimiento(),
         // Se reinicia con cada código: el contador limita los intentos contra
         // UN código, no contra la cuenta.
@@ -179,6 +192,7 @@ export class AuthService {
         'No pudimos enviar el código a tu correo. Inténtalo de nuevo en unos minutos.',
       );
     }
+    return desafio;
   }
 
   /**
@@ -187,7 +201,11 @@ export class AuthService {
    * Todos los fallos responden igual (401 con el mismo texto) para no revelar
    * si el correo existe, si hay un código pendiente o si venció.
    */
-  async verificarMfa(dto: VerificarMfaDto, ip?: string): Promise<Sesion> {
+  async verificarMfa(
+    dto: VerificarMfaDto,
+    desafio: string | undefined,
+    ip?: string,
+  ): Promise<Sesion> {
     const usuario = await this.usuariosService.findByCorreo(dto.correo);
 
     if (
@@ -196,7 +214,13 @@ export class AuthService {
       !usuario.mfaCodigoHash ||
       !usuario.mfaCodigoExpira ||
       usuario.mfaCodigoExpira < new Date() ||
-      usuario.mfaIntentos >= MAX_INTENTOS
+      usuario.mfaIntentos >= MAX_INTENTOS ||
+      // El navegador tiene que traer el desafío del paso 1 (H-10). Va junto al
+      // resto de comprobaciones para que el fallo sea indistinguible: quien
+      // pruebe códigos no debe poder deducir si acertó el correo.
+      !usuario.mfaDesafioHash ||
+      !desafio ||
+      hashear(desafio) !== usuario.mfaDesafioHash
     ) {
       this.rastro('MFA_FALLIDO', usuario?.id ?? null, ip);
       throw new UnauthorizedException(CODIGO_INVALIDO);
@@ -217,7 +241,12 @@ export class AuthService {
     // Un solo uso: se consume antes de emitir la sesión.
     await this.prisma.usuario.update({
       where: { id: usuario.id },
-      data: { mfaCodigoHash: null, mfaCodigoExpira: null, mfaIntentos: 0 },
+      data: {
+        mfaCodigoHash: null,
+        mfaDesafioHash: null,
+        mfaCodigoExpira: null,
+        mfaIntentos: 0,
+      },
     });
 
     this.rastro('LOGIN_OK', usuario.id, ip);
