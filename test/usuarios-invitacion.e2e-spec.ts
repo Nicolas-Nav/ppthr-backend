@@ -9,6 +9,10 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { borrarEmpresaPorRut } from './utils/limpieza';
+import {
+  tokenDelUltimoCorreo,
+  type MockDeCorreo,
+} from './utils/token-de-correo';
 
 // Smoke test de la creación de cuenta por invitación (A2, opción B): el admin
 // invita, el sistema crea el usuario SIN contraseña + token, y el propio
@@ -22,7 +26,9 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
   let clienteSuiteId: number;
   const adminCorreo = 'admin-invitacion-smoke@ppthr.cl';
   const empresaCorreo = 'qa-invitacion@smoketest.cl';
-  const invitacionMock = jest.fn().mockResolvedValue(undefined);
+  const invitacionMock: MockDeCorreo = jest
+    .fn<Promise<void>, unknown[]>()
+    .mockResolvedValue(undefined);
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
@@ -33,9 +39,7 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
 
   // El enlace es el 4º argumento de invitacionCuenta(correo, nombre, empresa, url).
   function tokenDelCorreo(): string {
-    const llamadas = invitacionMock.mock.calls;
-    const url = llamadas[llamadas.length - 1]?.[3] as string;
-    return url.split('/activar/')[1];
+    return tokenDelUltimoCorreo(invitacionMock, 3, 'activar');
   }
 
   beforeAll(async () => {

@@ -104,7 +104,11 @@ describe('Empresas · RUT (e2e)', () => {
       where: { id: empresaId },
     });
 
-    const res = await postEmpresa(RUT, 'intruso-rut@smoketest.cl', 'Intrusa SpA');
+    const res = await postEmpresa(
+      RUT,
+      'intruso-rut@smoketest.cl',
+      'Intrusa SpA',
+    );
     expect(res.status).toBe(409);
 
     // F-04: la ficha queda intacta. Antes se sobrescribían contacto, correo y

@@ -145,4 +145,55 @@ describe('Marco Estratégico (e2e)', () => {
     // debe conservarlo (update parcial, no reemplazo completo).
     expect(registros[0].proposito).toContain('profesionalicen');
   });
+  // El backend rechaza los campos que no declara el DTO
+  // (`forbidNonWhitelisted`). Se deja fijado a propósito: el autosave del
+  // frontend mandaba el estado completo, que incluye `empresa` (razón social,
+  // tamaño, sector, rubro) — datos del ClienteSuite que el Marco solo muestra.
+  // Antes se descartaban en silencio; ahora el 400 obliga a que cliente y DTO
+  // no se desincronicen. El frontend manda solo los 12 campos del Marco.
+  it('rechaza campos ajenos al Marco (ej. `empresa` del ClienteSuite)', async () => {
+    await request(app.getHttpServer())
+      .put(`/marco-estrategico/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .send({
+        proposito: 'Con un campo de más',
+        empresa: { nombre: 'Empresa Marco SpA' },
+      })
+      .expect(400);
+  });
+
+  it('acepta los 12 campos que manda el autosave del frontend', async () => {
+    await request(app.getHttpServer())
+      .put(`/marco-estrategico/${clienteSuiteId}`)
+      .set('Authorization', `Bearer ${empresaToken}`)
+      .send({
+        proposito: 'p',
+        mision: 'm',
+        vision: 'v',
+        propuestaValor: 'pv',
+        foda: {
+          fortalezas: ['f'],
+          oportunidades: [],
+          debilidades: [],
+          amenazas: [],
+          desafio: 'd',
+        },
+        valores: [{ nombre: 'Rigor', conducta: 'Medimos antes de opinar' }],
+        objetivos: ['o'],
+        estrategias: ['e'],
+        iniciativas: ['i'],
+        kpis: ['k'],
+        seguimiento: ['s'],
+        puenteRrhh: {
+          map: { o: { caps: ['c'], areas: ['Selección'] } },
+          evp: '',
+        },
+      })
+      .expect(200);
+
+    const registro = await prisma.marcoEstrategico.findUnique({
+      where: { clienteSuiteId },
+    });
+    expect(registro?.proposito).toBe('p');
+  });
 });

@@ -7,6 +7,10 @@ import { configurarApp } from '../src/common/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
+import {
+  tokenDelUltimoCorreo,
+  type MockDeCorreo,
+} from './utils/token-de-correo';
 
 // Smoke test de "recuperar contraseña": pedir el link por correo, definir una
 // contraseña nueva con el token, y confirmar que la vieja deja de servir.
@@ -18,7 +22,9 @@ describe('Recuperar contraseña (e2e)', () => {
   // Coincide con el password hardcodeado en crearUsuarioYLoguear (bypass del
   // DTO, no pasa por la validación de contraseña fuerte al crearse).
   const passwordVieja = 'password123';
-  const recuperarMock = jest.fn().mockResolvedValue(undefined);
+  const recuperarMock: MockDeCorreo = jest
+    .fn<Promise<void>, unknown[]>()
+    .mockResolvedValue(undefined);
   const correosMock = {
     avisoFormularioCompletado: jest.fn().mockResolvedValue(undefined),
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
@@ -33,9 +39,9 @@ describe('Recuperar contraseña (e2e)', () => {
   // mockClear() y después ya no está en las llamadas del mock.
   let tokenEnClaro = '';
   function tokenDelCorreo(): string {
-    const llamadas = recuperarMock.mock.calls;
-    const url = llamadas[llamadas.length - 1]?.[2] as string | undefined;
-    if (url) tokenEnClaro = url.split('/restablecer/')[1];
+    if (recuperarMock.mock.calls.length > 0) {
+      tokenEnClaro = tokenDelUltimoCorreo(recuperarMock, 2, 'restablecer');
+    }
     return tokenEnClaro;
   }
 
@@ -68,8 +74,8 @@ describe('Recuperar contraseña (e2e)', () => {
       .expect(201);
     expect(recuperarMock).toHaveBeenCalled();
 
-    const u = await prisma.usuario.findUnique({ where: { correo } });
     // En la BD queda el HASH, no el token (F-01b).
+    const u = await prisma.usuario.findUnique({ where: { correo } });
     expect(u?.tokenReset).toMatch(/^[a-f0-9]{64}$/);
     expect(u?.tokenResetExpira).toBeTruthy();
     expect(u?.tokenReset).not.toBe(tokenDelCorreo());
@@ -91,7 +97,6 @@ describe('Recuperar contraseña (e2e)', () => {
   });
 
   it('rechaza una contraseña débil al restablecer (400)', async () => {
-    const u = await prisma.usuario.findUnique({ where: { correo } });
     await request(app.getHttpServer())
       .post('/usuarios/restablecer')
       .send({ token: tokenDelCorreo(), password: 'todaminuscula1' })
