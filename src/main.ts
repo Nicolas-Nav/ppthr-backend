@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { json, urlencoded } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -46,9 +47,17 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
 
-  // Detrás de un proxy (ngrok / balanceador), confiar en x-forwarded-* para
-  // saber el protocolo real y decidir el redirect a HTTPS.
+  // Detrás del balanceador de Cloud Run: confiar en x-forwarded-* para saber
+  // el protocolo real y decidir el redirect a HTTPS. El `1` es a propósito —
+  // se confía en UN salto, el nuestro; confiar en toda la cadena dejaría que
+  // cualquiera falsee su IP y burle el rate limiting, que usa req.ip.
   app.set('trust proxy', 1);
+
+  // Tope explícito del cuerpo. Express trae 100 kB por defecto, pero eso es un
+  // default de la librería que puede cambiar: el Marco Estratégico es el único
+  // recurso grande y con los topes de F-07 no pasa de unas decenas de kB.
+  app.use(json({ limit: '256kb' }));
+  app.use(urlencoded({ extended: true, limit: '256kb' }));
   app.use(
     helmet({
       hsts: { maxAge: 15552000, includeSubDomains: true },
