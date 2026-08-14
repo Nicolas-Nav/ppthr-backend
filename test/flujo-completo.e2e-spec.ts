@@ -52,7 +52,9 @@ async function responderTodo(
 ) {
   for (let i = 0; i < 15; i++) {
     const prog = (
-      await request(app.getHttpServer()).get(`/encuestas/${token}/progreso`)
+      await request(app.getHttpServer())
+        .get('/encuestas/diagnostico/progreso')
+        .set('X-Ppthr-Token', token)
     ).body as ProgresoResp;
     const pendientes = prog.dimensiones
       .flatMap((d) => d.preguntas)
@@ -63,7 +65,8 @@ async function responderTodo(
       await Promise.all(
         lote.map((p) =>
           request(app.getHttpServer())
-            .post(`/encuestas/${token}/respuestas`)
+            .post('/encuestas/diagnostico/respuestas')
+            .set('X-Ppthr-Token', token)
             .send({ preguntaId: p.id, ...payloadDe(p, valores) }),
         ),
       );
@@ -180,7 +183,8 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     await responderTodo(app, diagnosticoToken);
 
     const fin = await request(app.getHttpServer())
-      .post(`/encuestas/${diagnosticoToken}/finalizar`)
+      .post('/encuestas/diagnostico/finalizar')
+      .set('X-Ppthr-Token', diagnosticoToken)
       .expect(201);
     const body = fin.body as {
       estado: string;
@@ -239,7 +243,8 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     expect(usuario.tokenActivacion).not.toBe(token);
 
     await request(app.getHttpServer())
-      .get(`/usuarios/activacion/${token}`)
+      .get('/usuarios/activacion')
+      .set('X-Ppthr-Token', token)
       .expect(200);
 
     await request(app.getHttpServer())

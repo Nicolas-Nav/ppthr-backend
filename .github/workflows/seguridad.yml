@@ -108,6 +108,53 @@ jobs:
       # cae en el primer test de encuestas.
       - run: npx prisma db seed
       - run: npm run test:e2e
+      # Se vuelve a correr sola y con nombre propio: si alguien alguna vez
+      # marca un test como skip o toca los guards, esto lo deja en rojo con un
+      # mensaje que dice exactamente qué se rompió.
+      - name: Matriz de autorización (bloqueante)
+        run: npx jest --config ./test/jest-e2e.json --runInBand -t "Matriz de autorización"
+
+  sast:
+    name: Análisis estático de seguridad
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      # Semgrep OSS y no CodeQL: CodeQL exige GitHub Advanced Security en repos
+      # privados, que este proyecto no tiene contratado.
+      - run: semgrep ci --config p/typescript --config p/nodejs --config p/owasp-top-ten
+        env:
+          SEMGREP_RULES: p/secrets
+
+  imagen:
+    name: Vulnerabilidades de la imagen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ppthr-backend:ci .
+      - uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ppthr-backend:ci
+          severity: CRITICAL,HIGH
+          # Debian arrastra CVEs sin parche disponible: bloquear por ellas
+          # enseñaría al equipo a ignorar este job, que es peor que no tenerlo.
+          ignore-unfixed: true
+          exit-code: "1"
+
+  iac:
+    name: Infraestructura como código
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@master
+        with:
+          directory: infra/terraform
+          framework: terraform
+          quiet: true
+          # CKV_GCP_6 pide `require_ssl`, que Google marcó como obsoleto en favor
+          # de `ssl_mode` — que sí está puesto (ENCRYPTED_ONLY).
+          skip_check: CKV_GCP_6
 
   cabeceras:
     name: Cabeceras de seguridad en producción

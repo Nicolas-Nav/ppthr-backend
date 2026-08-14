@@ -99,7 +99,8 @@ describe('Recuperar contraseña (e2e)', () => {
 
   it('un token de reset inexistente => 404', async () => {
     await request(app.getHttpServer())
-      .get('/usuarios/reset/token-que-no-existe')
+      .get('/usuarios/reset')
+      .set('X-Ppthr-Token', 'token-que-no-existe')
       .expect(404);
   });
 
@@ -130,7 +131,8 @@ describe('Recuperar contraseña (e2e)', () => {
       .expect(200);
 
     const datos = await request(app.getHttpServer())
-      .get(`/usuarios/reset/${token}`)
+      .get('/usuarios/reset')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     expect((datos.body as { correo: string }).correo).toBe(correo);
 

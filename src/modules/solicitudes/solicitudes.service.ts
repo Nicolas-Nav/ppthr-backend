@@ -30,7 +30,13 @@ export class SolicitudesService {
       where: { tokenContinuacion: dto.token },
       include: { empresa: true },
     });
-    if (!diagnostico) {
+    // Mismas condiciones que en EncuestasService (H-05): esta ruta autoriza por
+    // el mismo token y genera una solicitud comercial A NOMBRE de la empresa,
+    // así que un enlace viejo o revocado no puede seguir sirviendo. Mismo 404
+    // en los tres casos para no confirmar que el diagnóstico existe.
+    const vencido =
+      diagnostico?.tokenExpira != null && diagnostico.tokenExpira < new Date();
+    if (!diagnostico || diagnostico.tokenRevocadoEn !== null || vencido) {
       throw new NotFoundException('Diagnóstico no encontrado');
     }
 

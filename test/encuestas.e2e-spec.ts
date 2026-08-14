@@ -62,7 +62,9 @@ async function responderTodo(
 ) {
   for (let i = 0; i < 15; i++) {
     const prog = (
-      await request(app.getHttpServer()).get(`/encuestas/${token}/progreso`)
+      await request(app.getHttpServer())
+        .get('/encuestas/diagnostico/progreso')
+        .set('X-Ppthr-Token', token)
     ).body as ProgresoResp;
     const pendientes = prog.dimensiones
       .flatMap((d) => d.preguntas)
@@ -75,7 +77,8 @@ async function responderTodo(
       await Promise.all(
         lote.map((p) =>
           request(app.getHttpServer())
-            .post(`/encuestas/${token}/respuestas`)
+            .post('/encuestas/diagnostico/respuestas')
+            .set('X-Ppthr-Token', token)
             .send({ preguntaId: p.id, ...payloadDe(p, valores) }),
         ),
       );
@@ -172,7 +175,8 @@ describe('Flujo de encuesta (e2e)', () => {
     // MOSTRAR_SI que dependen de una pregunta madre sin responder todavía)
     // -> 137 visibles antes de contestar nada.
     const res = await request(app.getHttpServer())
-      .get(`/encuestas/${token}/progreso`)
+      .get('/encuestas/diagnostico/progreso')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     const body = res.body as {
       totalPreguntas: number;
@@ -194,7 +198,8 @@ describe('Flujo de encuesta (e2e)', () => {
       },
     });
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorCumplimiento: 'CUMPLE' })
       .expect(400);
   });
@@ -204,7 +209,8 @@ describe('Flujo de encuesta (e2e)', () => {
       where: { tipoRespuesta: 'CUMPLIMIENTO' },
     });
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 3 })
       .expect(400);
   });
@@ -221,7 +227,8 @@ describe('Flujo de encuesta (e2e)', () => {
       },
     });
     const parcial = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: conParcial.id, valorCumplimiento: 'PARCIAL' })
       .expect(201);
     expect((parcial.body as { esBrecha: boolean }).esBrecha).toBe(true);
@@ -235,7 +242,8 @@ describe('Flujo de encuesta (e2e)', () => {
       },
     });
     const na = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: conNoAplica.id, valorCumplimiento: 'NA' })
       .expect(201);
     expect((na.body as { esBrecha: boolean }).esBrecha).toBe(false);
@@ -254,7 +262,8 @@ describe('Flujo de encuesta (e2e)', () => {
       },
     });
     const res = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 0 })
       .expect(201);
     const body = res.body as { esBrecha: boolean };
@@ -275,20 +284,23 @@ describe('Flujo de encuesta (e2e)', () => {
     // Fuera del set permitido para este estilo: Sí/Parcial/No solo acepta
     // 0, 3 y 5.
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 1 })
       .expect(400);
 
     // No = 0 -> brecha.
     const resNo = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 0 })
       .expect(201);
     expect((resNo.body as { esBrecha: boolean }).esBrecha).toBe(true);
 
     // Parcial = 3 -> ni brecha ni fortaleza.
     const resParcial = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 3 })
       .expect(201);
     const bodyParcial = resParcial.body as {
@@ -300,7 +312,8 @@ describe('Flujo de encuesta (e2e)', () => {
 
     // Sí = 5 -> fortaleza.
     const resSi = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: pregunta.id, valorEscala: 5 })
       .expect(201);
     expect((resSi.body as { esFortaleza: boolean }).esFortaleza).toBe(true);
@@ -324,7 +337,8 @@ describe('Flujo de encuesta (e2e)', () => {
 
     const idsDependientes = dependientes.map((d) => d.id);
     const progresoAntes = await request(app.getHttpServer())
-      .get(`/encuestas/${token}/progreso`)
+      .get('/encuestas/diagnostico/progreso')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     const visiblesAntes = (
       progresoAntes.body as { dimensiones: { preguntas: { id: number }[] }[] }
@@ -335,12 +349,14 @@ describe('Flujo de encuesta (e2e)', () => {
 
     // Responder "0" (No) en la pregunta de control: las dependientes siguen ocultas.
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: control.id, valorEscala: 0 })
       .expect(201);
 
     const progresoNo = await request(app.getHttpServer())
-      .get(`/encuestas/${token}/progreso`)
+      .get('/encuestas/diagnostico/progreso')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     const visiblesNo = (
       progresoNo.body as { dimensiones: { preguntas: { id: number }[] }[] }
@@ -351,18 +367,21 @@ describe('Flujo de encuesta (e2e)', () => {
 
     // No se puede responder una pregunta oculta por un gate.
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: idsDependientes[0], valorEscala: 5 })
       .expect(400);
 
     // Responder "5" (Sí) en la de control las muestra.
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: control.id, valorEscala: 5 })
       .expect(201);
 
     const progresoSi = await request(app.getHttpServer())
-      .get(`/encuestas/${token}/progreso`)
+      .get('/encuestas/diagnostico/progreso')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     const visiblesSi = (
       progresoSi.body as { dimensiones: { preguntas: { id: number }[] }[] }
@@ -374,7 +393,8 @@ describe('Flujo de encuesta (e2e)', () => {
 
   it('rechaza finalizar una encuesta incompleta con el detalle de lo que falta', async () => {
     const res = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/finalizar`)
+      .post('/encuestas/diagnostico/finalizar')
+      .set('X-Ppthr-Token', token)
       .expect(400);
     // El detalle viaja dentro de `message`: HttpExceptionFilter envuelve toda
     // respuesta de error en { statusCode, timestamp, message }. Hasta ago-2026
@@ -390,7 +410,8 @@ describe('Flujo de encuesta (e2e)', () => {
   it('finaliza el diagnóstico, calcula el puntaje y dispara informe + correo', async () => {
     await responderTodo(app, token);
     const res = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/finalizar`)
+      .post('/encuestas/diagnostico/finalizar')
+      .set('X-Ppthr-Token', token)
       .expect(201);
     const body = res.body as {
       estado: string;
@@ -425,7 +446,8 @@ describe('Flujo de encuesta (e2e)', () => {
   // autorizado por el token de un diagnóstico previo de la misma empresa.
   it('rehacer crea otro diagnóstico para la misma empresa usando el token', async () => {
     const res = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/rehacer`)
+      .post('/encuestas/diagnostico/rehacer')
+      .set('X-Ppthr-Token', token)
       .expect(201);
     const nuevo = res.body as {
       tokenContinuacion: string;
@@ -443,8 +465,82 @@ describe('Flujo de encuesta (e2e)', () => {
 
   it('rehacer con un token inexistente da 404', async () => {
     await request(app.getHttpServer())
-      .post('/encuestas/token-que-no-existe/rehacer')
+      .post('/encuestas/diagnostico/rehacer')
+      .set('X-Ppthr-Token', 'token-que-no-existe')
       .expect(404);
+  });
+
+  // ─── H-05 · ciclo de vida del token de continuación ──────────────────────
+  it('un token caducado deja de servir, con el mismo 404 que uno inexistente', async () => {
+    // El token no tenía caducidad: el enlace vive para siempre en el buzón del
+    // cliente (el correo pide "guarda este correo"), así que un reenvío interno
+    // o un buzón comprometido daban acceso indefinido a datos personales.
+    const diag = await prisma.diagnostico.findFirstOrThrow({
+      where: { tokenContinuacion: token },
+    });
+    const expiraOriginal = diag.tokenExpira;
+
+    await prisma.diagnostico.update({
+      where: { id: diag.id },
+      data: { tokenExpira: new Date(Date.now() - 1000) },
+    });
+
+    const caducado = await request(app.getHttpServer())
+      .get('/encuestas/diagnostico')
+      .set('X-Ppthr-Token', token)
+      .expect(404);
+    const inexistente = await request(app.getHttpServer())
+      .get('/encuestas/diagnostico')
+      .set('X-Ppthr-Token', '00000000-0000-4000-8000-000000000000')
+      .expect(404);
+    // Mismo mensaje: distinguirlos confirmaría que ese diagnóstico existe.
+    expect((caducado.body as { message: unknown }).message).toEqual(
+      (inexistente.body as { message: unknown }).message,
+    );
+
+    await prisma.diagnostico.update({
+      where: { id: diag.id },
+      data: { tokenExpira: expiraOriginal },
+    });
+  });
+
+  it('un token revocado tampoco sirve, ni para generar solicitudes', async () => {
+    const diag = await prisma.diagnostico.findFirstOrThrow({
+      where: { tokenContinuacion: token },
+    });
+    await prisma.diagnostico.update({
+      where: { id: diag.id },
+      data: { tokenRevocadoEn: new Date() },
+    });
+
+    await request(app.getHttpServer())
+      .get('/encuestas/diagnostico')
+      .set('X-Ppthr-Token', token)
+      .expect(404);
+
+    // La misma puerta tiene que cerrarse en solicitudes: ahí el token autoriza
+    // crear un compromiso comercial A NOMBRE de la empresa.
+    await request(app.getHttpServer())
+      .post('/solicitudes/publica')
+      .send({ token, tipoServicio: 'PLAN_ACCION' })
+      .expect(404);
+
+    await prisma.diagnostico.update({
+      where: { id: diag.id },
+      data: { tokenRevocadoEn: null },
+    });
+  });
+
+  it('un diagnóstico nuevo nace con fecha de caducidad', async () => {
+    const diag = await prisma.diagnostico.findFirstOrThrow({
+      where: { tokenContinuacion: token },
+    });
+    expect(diag.tokenExpira).not.toBeNull();
+    // ~90 días: se comprueba la magnitud, no el milisegundo.
+    const dias =
+      (diag.tokenExpira!.getTime() - diag.createdAt.getTime()) / 86_400_000;
+    expect(dias).toBeGreaterThan(89);
+    expect(dias).toBeLessThan(91);
   });
 });
 
@@ -528,7 +624,8 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       },
     });
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: preguntaGestion.id, valorEscala: 5 })
       .expect(201);
 
@@ -538,7 +635,8 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
       where: { tipoRespuesta: 'CUMPLIMIENTO' },
     });
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: preguntaLegal.id, valorCumplimiento: 'NO_CUMPLE' })
       .expect(201);
 
@@ -548,7 +646,8 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     await responderTodo(app, token, { escala: 5, legal: 'NO_CUMPLE' });
 
     const finalizarRes = await request(app.getHttpServer())
-      .post(`/encuestas/${token}/finalizar`)
+      .post('/encuestas/diagnostico/finalizar')
+      .set('X-Ppthr-Token', token)
       .expect(201);
     const body = finalizarRes.body as { madurezGlobalPct: string | number };
 
@@ -660,7 +759,8 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
     // dependientes están visibles (OCULTAR_SI sin respuesta = visible).
     const antes = (
       await request(app.getHttpServer())
-        .get(`/encuestas/${token}/progreso`)
+        .get('/encuestas/diagnostico/progreso')
+        .set('X-Ppthr-Token', token)
         .expect(200)
     ).body as {
       multaImplicita: { min: number; max: number };
@@ -675,13 +775,15 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
     }
 
     await request(app.getHttpServer())
-      .post(`/encuestas/${token}/respuestas`)
+      .post('/encuestas/diagnostico/respuestas')
+      .set('X-Ppthr-Token', token)
       .send({ preguntaId: riohs.id, valorCumplimiento: 'NO_CUMPLE' })
       .expect(201);
 
     const despues = (
       await request(app.getHttpServer())
-        .get(`/encuestas/${token}/progreso`)
+        .get('/encuestas/diagnostico/progreso')
+        .set('X-Ppthr-Token', token)
         .expect(200)
     ).body as {
       multaImplicita: { min: number; max: number };

@@ -147,7 +147,10 @@ export class UsuariosService {
       cs.correo,
       nombre,
       cs.razonSocial,
-      `${base}/activar/${token}`,
+      // El token va en el FRAGMENTO, no en el path (H-01): el navegador nunca
+      // manda lo que va tras '#' al servidor, así que no aparece en los logs de
+      // petición de Cloud Run ni viaja en el Referer hacia terceros.
+      `${base}/activar#${token}`,
     );
     return { ok: true };
   }
@@ -213,7 +216,8 @@ export class UsuariosService {
       await this.correos.recuperarPassword(
         u.correo,
         u.nombre,
-        `${base}/restablecer/${token}`,
+        // Igual que en activación: el fragmento no llega al servidor (H-01).
+        `${base}/restablecer#${token}`,
       );
     }
     return { ok: true };

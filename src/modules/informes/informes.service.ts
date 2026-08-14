@@ -29,6 +29,7 @@ import {
   type DatosDeterministas,
 } from './informes.datos';
 import { limpiarTextoPregunta } from '../../common/texto-pregunta';
+import { ESQUEMA_POR_TIPO } from './informes.esquemas';
 
 export interface ArchivoInforme {
   buffer: Buffer;
@@ -107,6 +108,26 @@ export class InformesService {
         'La respuesta de Claude no es JSON válido',
       );
     }
+
+    // Que sea JSON válido no basta: tiene que tener la FORMA que el
+    // renderizador consume (H-15). Sin esto, un cambio de estructura pasaba sin
+    // ruido, se guardaba en la base y reventaba mucho después, al descargar —
+    // con el cliente delante. Y es además el control final ante una inyección
+    // de prompt: lo que se guarda queda reducido a los campos declarados.
+    const validacion = ESQUEMA_POR_TIPO[tipo].safeParse(contenidoJson);
+    if (!validacion.success) {
+      const detalle = validacion.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`)
+        .join(' · ');
+      this.logger.warn(
+        `Informe ${tipo} del diagnóstico ${diagnosticoId}: la respuesta de Claude no tiene la forma esperada — ${detalle}`,
+      );
+      throw new InternalServerErrorException(
+        'La respuesta de Claude no tiene la forma esperada',
+      );
+    }
+    contenidoJson = validacion.data;
 
     // Generar es la entrega completa: el informe nace ACTIVADO (visible en el
     // portal del cliente) y sale por correo en el mismo paso. Antes había un

@@ -169,9 +169,26 @@ resource "google_sql_database_instance" "pg" {
       enabled                        = true
       point_in_time_recovery_enabled = var.db_pitr
       start_time                     = "07:00"
+      # Solo aplica si db_pitr = true, que en el MVP es false por coste: hoy
+      # solo hay respaldo diario. Cuando se active, 7 días de log permiten
+      # volver a un instante concreto en vez de perder el día entero.
+      transaction_log_retention_days = var.db_pitr ? 7 : null
     }
     ip_configuration {
-      ipv4_enabled = true
+      # SIN IP pública (H-06). El backend se conecta por socket Unix
+      # (host=/cloudsql/...) desde Cloud Run, así que nunca la usaba. Tenerla
+      # asignada era superficie gratis sobre el activo que guarda el 100% de
+      # los datos personales: bastaba con que alguien añadiera un
+      # `authorized_networks` "temporal" para depurar —el patrón de siempre—
+      # para dejar la base expuesta a internet.
+      #
+      # OJO al desplegar: sin IP pública, redeploy.sh necesita el Cloud SQL Auth
+      # Proxy con `--private-ip`, y eso exige estar dentro de la VPC. El
+      # procedimiento para una migración desde fuera está en la variable.
+      ipv4_enabled = var.db_ip_publica
+      # Cifrado siempre. Hoy la app va por socket Unix y no lo necesita, pero
+      # esto cubre al proxy de las migraciones y a cualquier cliente futuro.
+      ssl_mode = "ENCRYPTED_ONLY"
     }
   }
   deletion_protection = true
@@ -204,10 +221,21 @@ locals {
   #   otra rama.
   # - vm → sí abre TCP contra la VM de Postgres. Va `require` para no mandar
   #   credenciales y datos personales en claro por la subred (F-13).
+  #
+  # Rol de EJECUCIÓN separado del rol dueño (H-03). El dueño (var.db_user) crea
+  # las tablas al migrar; la app corre con ppthr_app_rt, que no puede alterar ni
+  # borrar `registro_auditoria` ni tocar el esquema. Mientras
+  # db_runtime_password esté vacío se usa el dueño, que es el estado anterior:
+  # así este cambio no rompe un despliegue hecho antes de crear el rol.
+  # Procedimiento: infra/sql/rol-runtime.sql
+  usa_rol_runtime = var.db_runtime_password != ""
+  db_usuario      = local.usa_rol_runtime ? "ppthr_app_rt" : var.db_user
+  db_clave        = local.usa_rol_runtime ? var.db_runtime_password : var.db_password
+
   database_url = local.is_cloudsql ? (
-    "postgresql://${var.db_user}:${var.db_password}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
+    "postgresql://${local.db_usuario}:${local.db_clave}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
     ) : (
-    "postgresql://${var.db_user}:${var.db_password}@${local.vm_ip}:5432/${var.db_name}?sslmode=require"
+    "postgresql://${local.db_usuario}:${local.db_clave}@${local.vm_ip}:5432/${var.db_name}?sslmode=require"
   )
 
   secrets = {

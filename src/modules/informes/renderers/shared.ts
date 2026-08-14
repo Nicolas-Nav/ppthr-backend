@@ -29,8 +29,19 @@ export interface EmpresaContexto {
 // Imágenes fijas del informe (foto del fundador, línea de tiempo de trayectoria).
 // Este archivo vive en renderers/, así que sube un nivel para llegar a assets/.
 // En prod viven en dist (nest-cli las copia); en dev se resuelven desde src.
-export function assetPath(nombre: string): string {
+/**
+ * Los únicos assets que existen. Tipo cerrado y no `string` a propósito: hace
+ * imposible por construcción que llegue acá una ruta venida de fuera, que es
+ * lo que convertiría este `join` en un path traversal.
+ */
+export type NombreAsset =
+  'patricio.png' | 'trayectoria.png' | 'logo.png' | 'smart.png';
+
+export function assetPath(nombre: NombreAsset): string {
   const enDist = join(__dirname, '..', 'assets', nombre);
+  // Para eslint el argumento no es literal, pero `NombreAsset` lo restringe a
+  // cuatro constantes: no hay entrada de usuario que pueda llegar hasta acá.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   if (existsSync(enDist)) return enDist;
   return join(process.cwd(), 'src', 'modules', 'informes', 'assets', nombre);
 }
