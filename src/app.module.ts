@@ -23,6 +23,7 @@ import { EventosModule } from './modules/eventos/eventos.module';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
 import { RetencionModule } from './modules/retencion/retencion.module';
+import { CsrfGuard } from './modules/auth/csrf.guard';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 import { validarEntorno } from './config/env.validation';
@@ -64,6 +65,10 @@ import { validarEntorno } from './config/env.validation';
     AuditoriaService,
     { provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Global: cubre TODAS las rutas de escritura sin tener que acordarse de
+    // ponerlo en cada controller. Las que no usan cookie salen solas (ver
+    // CsrfGuard: sin cookie de CSRF no hay nada que proteger).
+    { provide: APP_GUARD, useClass: CsrfGuard },
   ],
 })
 export class AppModule {}

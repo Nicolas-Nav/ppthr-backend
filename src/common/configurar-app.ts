@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import { HttpExceptionFilter } from './filters/http-exception.filter';
 
 /**
@@ -15,6 +16,11 @@ import { HttpExceptionFilter } from './filters/http-exception.filter';
  * cambia ninguna respuesta y en los tests sería puro ruido.
  */
 export function configurarApp(app: INestApplication): void {
+  // Sin esto `req.cookies` es undefined y la sesión por cookie (F-02b) no
+  // existe. Va acá y no en main.ts justamente para que los e2e ejerciten el
+  // mismo camino que producción.
+  app.use(cookieParser());
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

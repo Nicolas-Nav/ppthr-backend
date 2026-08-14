@@ -172,6 +172,10 @@ export class UsuariosService {
         tokenVersion: { increment: 1 },
       },
     });
+    // Subir tokenVersion mata los access token (15 min) pero no los refresh:
+    // sin esto, quien tuviera uno seguiría renovando su sesión después del
+    // cambio de contraseña, que es justo lo que se quiere cortar.
+    await this.revocarRefreshTokens(u.id);
     return { ok: true };
   }
 
@@ -237,7 +241,16 @@ export class UsuariosService {
         tokenVersion: { increment: 1 },
       },
     });
+    await this.revocarRefreshTokens(u.id);
     return { ok: true };
+  }
+
+  /** Revoca los refresh vivos de un usuario (F-02b, rotación con reuso). */
+  private async revocarRefreshTokens(usuarioId: number) {
+    await this.prisma.refreshToken.updateMany({
+      where: { usuarioId, revocadoEn: null },
+      data: { revocadoEn: new Date() },
+    });
   }
 
   private async buscarPorTokenResetValido(token: string) {

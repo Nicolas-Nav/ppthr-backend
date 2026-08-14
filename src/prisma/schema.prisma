@@ -15,9 +15,9 @@ enum RolUsuario {
 }
 
 enum EstadoDiagnostico {
-  FORMULARIO   // llenó datos, aún no responde la encuesta
-  INICIADO     // empezó a responder
-  COMPLETADO   // terminó la encuesta
+  FORMULARIO // llenó datos, aún no responde la encuesta
+  INICIADO // empezó a responder
+  COMPLETADO // terminó la encuesta
 }
 
 enum TipoRespuesta {
@@ -40,9 +40,9 @@ enum ValorCumplimiento {
 }
 
 enum TipoFactual {
-  BOOLEANO  // Sí / No / N/A (ej. "¿tiene sindicato?")
+  BOOLEANO // Sí / No / N/A (ej. "¿tiene sindicato?")
   SELECCION // dropdown de opciones fijas (ej. cargo que lidera RR.HH.)
-  NUMERICO  // valor numérico (ej. dotación del área de RR.HH.)
+  NUMERICO // valor numérico (ej. dotación del área de RR.HH.)
 }
 
 enum GateTipo {
@@ -51,8 +51,8 @@ enum GateTipo {
 }
 
 enum EstiloEscala {
-  UNO_A_CINCO    // slider/escala continua 1-5 (valorEscala 1..5)
-  SI_PARCIAL_NO  // 3 botones Sí/Parcial/No, mismo storage: Sí=5, Parcial=3, No=0
+  UNO_A_CINCO // slider/escala continua 1-5 (valorEscala 1..5)
+  SI_PARCIAL_NO // 3 botones Sí/Parcial/No, mismo storage: Sí=5, Parcial=3, No=0
 }
 
 enum TipoInforme {
@@ -67,7 +67,7 @@ enum EstadoInforme {
 }
 
 enum TipoServicio {
-  PLAN_ACCION    // un pago → genera Carta Gantt + Hoja de Ruta
+  PLAN_ACCION // un pago → genera Carta Gantt + Hoja de Ruta
   ACOMPANAMIENTO // asesoría aparte, fuera de la suite
 }
 
@@ -88,42 +88,42 @@ enum AccionAuditoria {
 // ---------------- Sector 1 · Empresa Lead (posible cliente) ----------------
 
 model Empresa {
-  id             Int      @id @default(autoincrement())
-  razonSocial    String
+  id               Int      @id @default(autoincrement())
+  razonSocial      String
   // Un RUT = una Empresa: si vuelve a llenar el formulario se le cuelga un
   // diagnóstico nuevo a la misma ficha en vez de duplicarla.
-  rut            String   @unique
-  tamano         String
-  sector         String
-  rubro          String
-  nTrabajadores     Int
-  contacto          String
-  correo            String
-  telefono          String?
-  areaServicio      String?
-  industriaCliente  String?
-  region            String
-  createdAt         DateTime @default(now())
+  rut              String   @unique
+  tamano           String
+  sector           String
+  rubro            String
+  nTrabajadores    Int
+  contacto         String
+  correo           String
+  telefono         String?
+  areaServicio     String?
+  industriaCliente String?
+  region           String
+  createdAt        DateTime @default(now())
 
   // Consentimiento Ley 21.719: se registra al crear la empresa (la casilla es
   // obligatoria en el formulario). versionPolitica guarda QUÉ versión aceptó y
   // fechaConsentimiento se estampa del lado del servidor como respaldo legal.
-  aceptoPrivacidad     Boolean   @default(false)
-  versionPolitica      String?
-  fechaConsentimiento  DateTime?
+  aceptoPrivacidad    Boolean   @default(false)
+  versionPolitica     String?
+  fechaConsentimiento DateTime?
 
   // Retención (Ley 21.719, ver docs/retencion-datos.md): avisos previos al
   // borrado automático de leads sin ClienteSuite, 24 meses sin actividad.
   // Se guarda cuándo se mandó cada aviso para no duplicarlo si el job
   // corre más de una vez antes de llegar al día exacto.
-  avisoBorrado30En  DateTime?
-  avisoBorrado14En  DateTime?
-  avisoBorrado7En   DateTime?
-  avisoBorrado1En   DateTime?
+  avisoBorrado30En DateTime?
+  avisoBorrado14En DateTime?
+  avisoBorrado7En  DateTime?
+  avisoBorrado1En  DateTime?
 
-  diagnosticos   Diagnostico[]
-  solicitudes    Solicitud[]
-  clienteSuite   ClienteSuite?
+  diagnosticos Diagnostico[]
+  solicitudes  Solicitud[]
+  clienteSuite ClienteSuite?
 
   @@map("empresas")
 }
@@ -131,16 +131,16 @@ model Empresa {
 // ---------------- Sector 2 · Motor de Diagnóstico ----------------
 
 model Diagnostico {
-  id                 Int               @id @default(autoincrement())
-  empresaId          Int
-  empresa            Empresa           @relation(fields: [empresaId], references: [id])
-  fecha              DateTime          @default(now())
-  estado             EstadoDiagnostico @default(FORMULARIO)
-  madurezGlobalPct   Decimal?
-  nivelGlobal        Int?
-  tokenContinuacion  String            @unique @default(uuid())
-  createdAt          DateTime          @default(now())
-  completadoEn       DateTime? // se setea al finalizar; mide el tiempo de completar
+  id                Int               @id @default(autoincrement())
+  empresaId         Int
+  empresa           Empresa           @relation(fields: [empresaId], references: [id])
+  fecha             DateTime          @default(now())
+  estado            EstadoDiagnostico @default(FORMULARIO)
+  madurezGlobalPct  Decimal?
+  nivelGlobal       Int?
+  tokenContinuacion String            @unique @default(uuid())
+  createdAt         DateTime          @default(now())
+  completadoEn      DateTime? // se setea al finalizar; mide el tiempo de completar
 
   respuestas          RespuestaDiagnostico[]
   dimensionResultados DimensionResultado[]
@@ -151,20 +151,20 @@ model Diagnostico {
 }
 
 model Pregunta {
-  id             Int            @id @default(autoincrement())
-  dimension      String
-  subarea        String
-  texto          String
-  tipoRespuesta  TipoRespuesta
+  id            Int           @id @default(autoincrement())
+  dimension     String
+  subarea       String
+  texto         String
+  tipoRespuesta TipoRespuesta
   // Solo aplica si tipoRespuesta = ESCALA_1_5: distingue el slider 1-5 clásico
   // de las preguntas Sí/Parcial/No (que guardan en la misma columna valorEscala,
   // restringidas a 0/3/5 — ver EncuestasService.guardarRespuesta()).
-  estiloEscala   EstiloEscala?
-  orden          Int
-  articuloLegal  String?
-  gravedad       String?
-  multaUtmMin    Int?
-  multaUtmMax    Int?
+  estiloEscala  EstiloEscala?
+  orden         Int
+  articuloLegal String?
+  gravedad      String?
+  multaUtmMin   Int?
+  multaUtmMax   Int?
 
   // Solo para tipoRespuesta = CUMPLIMIENTO: cuál es la tercera opción.
   // false (por defecto) = "Parcial" (se guarda PARCIAL, suma multa y cuenta
@@ -177,37 +177,37 @@ model Pregunta {
   // Preguntas de perfil (tipoRespuesta = FACTUAL): no puntúan, se usan para
   // dimensionar al cliente (ej. cargo que lidera RR.HH., dotación del área)
   // y, en algunos casos, como control de gates.
-  tipoFactual  TipoFactual?
-  opciones     String[]     @default([]) // solo si tipoFactual = SELECCION
-  hrkey        String? // identificador corto para futuros cálculos de dimensionamiento de RR.HH.
-  nota         String? // aclaración legal opcional a mostrar en la UI
+  tipoFactual TipoFactual?
+  opciones    String[]     @default([]) // solo si tipoFactual = SELECCION
+  hrkey       String? // identificador corto para futuros cálculos de dimensionamiento de RR.HH.
+  nota        String? // aclaración legal opcional a mostrar en la UI
 
   // Gate / pregunta condicional: esta pregunta se muestra u oculta según la
   // respuesta de "preguntaCondicion" (ver gateTipo + gateValores).
   // Todo null = pregunta siempre visible (caso por defecto, 133 de 194).
-  preguntaCondicionId    Int?
-  preguntaCondicion      Pregunta?  @relation("GatePregunta", fields: [preguntaCondicionId], references: [id])
-  gateTipo               GateTipo?
-  gateValores            String[]   @default([])
-  preguntasDependientes  Pregunta[] @relation("GatePregunta")
+  preguntaCondicionId   Int?
+  preguntaCondicion     Pregunta?  @relation("GatePregunta", fields: [preguntaCondicionId], references: [id])
+  gateTipo              GateTipo?
+  gateValores           String[]   @default([])
+  preguntasDependientes Pregunta[] @relation("GatePregunta")
 
-  respuestas     RespuestaDiagnostico[]
+  respuestas RespuestaDiagnostico[]
 
   @@map("preguntas")
 }
 
 model RespuestaDiagnostico {
-  id                 Int                @id @default(autoincrement())
-  diagnosticoId      Int
-  diagnostico        Diagnostico        @relation(fields: [diagnosticoId], references: [id])
-  preguntaId         Int
-  pregunta           Pregunta           @relation(fields: [preguntaId], references: [id])
-  valorEscala        Int?
-  valorCumplimiento  ValorCumplimiento?
-  valorFactual       String? // respuesta cruda de preguntas FACTUAL (booleana/selección/numérica)
-  esBrecha           Boolean            @default(false)
-  esFortaleza        Boolean            @default(false)
-  dimension          String
+  id                Int                @id @default(autoincrement())
+  diagnosticoId     Int
+  diagnostico       Diagnostico        @relation(fields: [diagnosticoId], references: [id])
+  preguntaId        Int
+  pregunta          Pregunta           @relation(fields: [preguntaId], references: [id])
+  valorEscala       Int?
+  valorCumplimiento ValorCumplimiento?
+  valorFactual      String? // respuesta cruda de preguntas FACTUAL (booleana/selección/numérica)
+  esBrecha          Boolean            @default(false)
+  esFortaleza       Boolean            @default(false)
+  dimension         String
 
   @@unique([diagnosticoId, preguntaId])
   @@index([preguntaId, esBrecha])
@@ -215,12 +215,12 @@ model RespuestaDiagnostico {
 }
 
 model DimensionResultado {
-  id             Int         @id @default(autoincrement())
-  diagnosticoId  Int
-  diagnostico    Diagnostico @relation(fields: [diagnosticoId], references: [id])
-  dimension      String
-  porcentaje     Decimal
-  nivel          Int
+  id            Int         @id @default(autoincrement())
+  diagnosticoId Int
+  diagnostico   Diagnostico @relation(fields: [diagnosticoId], references: [id])
+  dimension     String
+  porcentaje    Decimal
+  nivel         Int
 
   @@map("dimension_resultados")
 }
@@ -228,30 +228,30 @@ model DimensionResultado {
 // ---------------- Sector 3 · Informes y Comercial ----------------
 
 model InformeGenerado {
-  id               Int           @id @default(autoincrement())
-  diagnosticoId    Int
-  diagnostico      Diagnostico   @relation(fields: [diagnosticoId], references: [id])
-  tipo             TipoInforme
-  contenidoJson    Json
-  estado           EstadoInforme @default(GENERADO)
-  fechaGeneracion  DateTime      @default(now())
-  solicitudId      Int?
-  solicitud        Solicitud?    @relation(fields: [solicitudId], references: [id])
+  id              Int           @id @default(autoincrement())
+  diagnosticoId   Int
+  diagnostico     Diagnostico   @relation(fields: [diagnosticoId], references: [id])
+  tipo            TipoInforme
+  contenidoJson   Json
+  estado          EstadoInforme @default(GENERADO)
+  fechaGeneracion DateTime      @default(now())
+  solicitudId     Int?
+  solicitud       Solicitud?    @relation(fields: [solicitudId], references: [id])
 
   @@index([diagnosticoId])
   @@map("informes_generados")
 }
 
 model Solicitud {
-  id             Int             @id @default(autoincrement())
-  empresaId      Int
-  empresa        Empresa         @relation(fields: [empresaId], references: [id])
-  tipoServicio   TipoServicio
-  estado         EstadoSolicitud @default(SOLICITADO)
-  montoUf        Decimal
-  fecha          DateTime        @default(now())
+  id           Int             @id @default(autoincrement())
+  empresaId    Int
+  empresa      Empresa         @relation(fields: [empresaId], references: [id])
+  tipoServicio TipoServicio
+  estado       EstadoSolicitud @default(SOLICITADO)
+  montoUf      Decimal
+  fecha        DateTime        @default(now())
 
-  informes       InformeGenerado[]
+  informes InformeGenerado[]
 
   @@index([empresaId])
   @@map("solicitudes")
@@ -260,72 +260,103 @@ model Solicitud {
 // ---------------- Sector 4 · Cliente Suite (empresa contratante) ----------------
 
 model ClienteSuite {
-  id             Int       @id @default(autoincrement())
-  empresaId      Int       @unique
-  empresa        Empresa   @relation(fields: [empresaId], references: [id])
-  razonSocial    String
-  rut            String
-  contacto       String
-  correo         String
-  fechaAlta      DateTime  @default(now())
+  id          Int      @id @default(autoincrement())
+  empresaId   Int      @unique
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
+  razonSocial String
+  rut         String
+  contacto    String
+  correo      String
+  fechaAlta   DateTime @default(now())
 
-  usuarios          Usuario[]
-  marcoEstrategico  MarcoEstrategico?
+  usuarios         Usuario[]
+  marcoEstrategico MarcoEstrategico?
 
   @@map("clientes_suite")
 }
 
 model Usuario {
-  id              Int           @id @default(autoincrement())
-  nombre          String
-  correo          String        @unique
+  id                    Int            @id @default(autoincrement())
+  nombre                String
+  correo                String         @unique
   // Opcional: una cuenta creada por invitación no tiene contraseña hasta que el
   // propio cliente la define con el token de activación (Ley 21.719, opción B).
-  passwordHash    String?
-  rol             RolUsuario
-  clienteSuiteId  Int?
-  clienteSuite    ClienteSuite? @relation(fields: [clienteSuiteId], references: [id])
+  passwordHash          String?
+  rol                   RolUsuario
+  clienteSuiteId        Int?
+  clienteSuite          ClienteSuite?  @relation(fields: [clienteSuiteId], references: [id])
   // Invitación: token de un solo uso para que el cliente fije su contraseña.
-  tokenActivacion       String?   @unique
+  tokenActivacion       String?        @unique
   tokenActivacionExpira DateTime?
   // Recuperar contraseña: token de un solo uso, separado del de invitación
   // (vence en 1h, no en 7 días) para no mezclar la semántica de "alta de
   // cuenta" con la de "olvidé mi contraseña".
-  tokenReset       String?   @unique
-  tokenResetExpira DateTime?
+  tokenReset            String?        @unique
+  tokenResetExpira      DateTime?
   // Revocación de sesiones. El JWT lleva esta versión; JwtStrategy la compara
   // contra la BD en cada request, así que subirla invalida al instante todos
   // los tokens ya emitidos para este usuario. Se incrementa al cambiar la
   // contraseña: antes, restablecerla NO cortaba la sesión del atacante, que es
   // justo el motivo por el que uno la restablece.
-  tokenVersion    Int           @default(0)
-  createdAt       DateTime      @default(now())
+  tokenVersion          Int            @default(0)
+  refreshTokens         RefreshToken[]
+  // MFA por código de correo (solo se exige al rol ADMIN). Se guarda el HASH
+  // del código, nunca el código: quien lea la BD no puede entrar con él.
+  mfaCodigoHash         String?
+  mfaCodigoExpira       DateTime?
+  mfaIntentos           Int            @default(0)
+  createdAt             DateTime       @default(now())
 
   @@map("usuarios")
 }
 
+/**
+ * Refresh token rotativo.
+ * El access token dura 15 minutos y va en cookie HttpOnly; este es el que
+ * permite renovarlo sin volver a pedir la contraseña. Se guarda HASHEADO por el
+ * mismo motivo que los tokens de activación (F-01b): la BD no debe contener
+ * credenciales utilizables.
+ * Rotación con detección de reuso: cada renovación revoca el token usado y crea
+ * uno nuevo, apuntado por `reemplazadoPor`. Si alguna vez llega un token YA
+ * revocado, significa que dos partes tienen el mismo refresh —o sea, se filtró—
+ * y se revoca la familia entera del usuario en vez de renovar.
+ */
+model RefreshToken {
+  id             Int       @id @default(autoincrement())
+  tokenHash      String    @unique
+  usuarioId      Int
+  usuario        Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  expiraEn       DateTime
+  revocadoEn     DateTime?
+  reemplazadoPor String?
+  creadoEn       DateTime  @default(now())
+
+  @@index([usuarioId])
+  @@map("refresh_tokens")
+}
+
 model MarcoEstrategico {
-  id              Int          @id @default(autoincrement())
-  clienteSuiteId  Int          @unique
-  clienteSuite    ClienteSuite @relation(fields: [clienteSuiteId], references: [id])
-  proposito       String? // el "por qué" de la empresa, más allá de la plata
-  mision          String?
-  vision          String?
-  propuestaValor  String?
-  foda            Json?
-  valores         Json?
-  objetivos       Json?
-  estrategias     Json?
-  iniciativas     Json? // proyectos concretos (ej. "Implementar CRM")
-  kpis            Json?
-  seguimiento     Json? // ritmo de revisión adoptado (ej. reunión semanal, comité trimestral)
+  id             Int          @id @default(autoincrement())
+  clienteSuiteId Int          @unique
+  clienteSuite   ClienteSuite @relation(fields: [clienteSuiteId], references: [id])
+  proposito      String? // el "por qué" de la empresa, más allá de la plata
+  mision         String?
+  vision         String?
+  propuestaValor String?
+  foda           Json?
+  valores        Json?
+  objetivos      Json?
+  estrategias    Json?
+  iniciativas    Json? // proyectos concretos (ej. "Implementar CRM")
+  kpis           Json?
+  seguimiento    Json? // ritmo de revisión adoptado (ej. reunión semanal, comité trimestral)
 
   // Puente Estrategia -> Personas: por cada objetivo, qué capacidades se
   // necesitan y a qué módulo de RR.HH. alimentan, más la propuesta de valor
   // al empleado (EVP). Forma: { map: { [objetivo]: { cap, areas[] } }, evp }
-  puenteRrhh      Json?
+  puenteRrhh Json?
 
-  ultimaEdicion   DateTime     @default(now())
+  ultimaEdicion DateTime @default(now())
 
   @@map("marco_estrategico")
 }

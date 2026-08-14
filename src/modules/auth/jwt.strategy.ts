@@ -2,7 +2,23 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
+import { COOKIE_ACCESO } from './sesion';
+
+/**
+ * El access token viaja en una cookie HttpOnly (F-02b), no en el header
+ * Authorization: así un XSS no puede leerlo. Se mantiene el Bearer como
+ * segunda opción porque las descargas de informes y cualquier cliente que no
+ * sea el navegador siguen usándolo, y porque permite desplegar backend y
+ * frontend sin que una sesión abierta se corte en el salto.
+ */
+function extraerToken(req: Request): string | null {
+  const cookies = (req?.cookies ?? {}) as Record<string, string | undefined>;
+  return (
+    cookies[COOKIE_ACCESO] ?? ExtractJwt.fromAuthHeaderAsBearerToken()(req)
+  );
+}
 
 export interface JwtPayload {
   sub: number;
@@ -25,7 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new Error('JWT_SECRET no está definido');
     }
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: extraerToken,
       ignoreExpiration: false,
       secretOrKey: secret,
     });

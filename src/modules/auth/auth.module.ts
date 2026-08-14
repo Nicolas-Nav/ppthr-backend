@@ -5,13 +5,17 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { CsrfGuard } from './csrf.guard';
 import { UsuariosModule } from '../usuarios/usuarios.module';
+import { CorreosModule } from '../correos/correos.module';
 import { PrismaModule } from '../../prisma/prisma.module';
 
 @Module({
   imports: [
     UsuariosModule,
     PrismaModule,
+    // Para mandar el código del segundo factor a las cuentas ADMIN.
+    CorreosModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -23,13 +27,15 @@ import { PrismaModule } from '../../prisma/prisma.module';
         }
         return {
           secret,
-          signOptions: { expiresIn: '1d' },
+          // El access token dura poco a propósito: no se puede revocar de
+          // golpe, así que se deja vencer y el refresh rotativo lo renueva.
+          signOptions: { expiresIn: '15m' },
         };
       },
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService],
+  providers: [AuthService, JwtStrategy, CsrfGuard],
+  exports: [AuthService, CsrfGuard],
 })
 export class AuthModule {}
