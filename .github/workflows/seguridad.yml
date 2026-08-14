@@ -97,7 +97,14 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      # Explícito y no confiando en el postinstall de @prisma/client: si algún
+      # día se instala con --ignore-scripts, tsc no encontraría los tipos.
+      - run: npx prisma generate
       - run: npx prisma migrate deploy
+      # Imprescindible: varios specs buscan preguntas y catálogos reales con
+      # findFirstOrThrow. Sin sembrar, la base de CI nace vacía y la suite se
+      # cae en el primer test de encuestas.
+      - run: npx prisma db seed
       - run: npm run test:e2e
 
   cabeceras:
