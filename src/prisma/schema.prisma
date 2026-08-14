@@ -150,6 +150,16 @@ model Diagnostico {
   madurezGlobalPct  Decimal?
   nivelGlobal       Int?
   tokenContinuacion String            @unique @default(uuid())
+  // Ciclo de vida del token (H-05). El UUID tiene entropía de sobra y no es
+  // adivinable; el problema era que no caducaba ni se podía revocar, y autoriza
+  // leer la ficha, descargar el PDF, crear diagnósticos y generar solicitudes
+  // comerciales. El enlace vive para siempre en el buzón del cliente —el propio
+  // correo pide "guarda este correo"—, así que un reenvío interno o un buzón
+  // comprometido daban acceso indefinido y sin forma de cortarlo.
+  tokenExpira       DateTime?
+  // Se revoca al convertirse en ClienteSuite: desde que la empresa tiene
+  // cuenta, el acceso correcto es con sesión.
+  tokenRevocadoEn   DateTime?
   createdAt         DateTime          @default(now())
   completadoEn      DateTime? // se setea al finalizar; mide el tiempo de completar
 
@@ -321,6 +331,13 @@ model Usuario {
   // ADMIN — el segundo factor reemplazaba al primero en vez de sumarse. Se
   // guarda hasheado, igual que el código.
   mfaDesafioHash        String?
+  // Bloqueo por CUENTA, no por IP (H-02). El throttler vive en la memoria de
+  // cada instancia de Cloud Run: con hasta 4 instancias el límite de 10/min del
+  // login son en realidad 40, y el contador se reinicia cada vez que la
+  // plataforma escala a cero. Esto no depende de la instancia ni de la IP desde
+  // la que se ataque.
+  intentosLogin         Int            @default(0)
+  bloqueadoHasta        DateTime?
   createdAt             DateTime       @default(now())
 
   @@map("usuarios")
