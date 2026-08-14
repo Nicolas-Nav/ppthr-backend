@@ -25,10 +25,17 @@ import { ConfiguracionModule } from './modules/configuracion/configuracion.modul
 import { RetencionModule } from './modules/retencion/retencion.module';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
+import { validarEntorno } from './config/env.validation';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [appConfig, databaseConfig] }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [appConfig, databaseConfig],
+      // Si falta algo crítico, el proceso muere acá con un mensaje que dice
+      // qué variable es, en vez de arrancar y fallar en la primera petición.
+      validate: validarEntorno,
+    }),
     // Rate limiting global: 100 req/min por IP (holgado para la encuesta, que
     // hace muchos POST de respuestas). Los endpoints sensibles (login, IA) llevan
     // un @Throttle más estricto. Usa req.ip, que respeta el trust proxy de main.ts.
