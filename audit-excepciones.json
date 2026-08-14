@@ -1,0 +1,20 @@
+{
+  "_comentario": "Vulnerabilidades aceptadas a sabiendas. La justificación larga vive en docs/audit-excepciones.md; acá va solo lo que necesita el gate de CI (scripts/auditar.mjs). El id es el número de GHSA que reporta `npm audit --json` en via[].source.",
+  "excepciones": {
+    "1138808": {
+      "paquete": "image-size (vía pptxgenjs)",
+      "caduca": "2026-11-13",
+      "motivo": "DoS por bucle infinito en el parser ICNS. La app no procesa imágenes de terceros: solo assets/logo.png y assets/smart.png, versionadas en el repo."
+    },
+    "1138809": {
+      "paquete": "image-size (vía pptxgenjs)",
+      "caduca": "2026-11-13",
+      "motivo": "Mismo parser, formatos JXL/HEIF. Misma exposición nula."
+    },
+    "1119441": {
+      "paquete": "uuid (vía exceljs)",
+      "caduca": "2026-11-13",
+      "motivo": "Falta un bounds check al pasar `buf` a uuid v3/v5/v6. exceljs no usa esa firma."
+    }
+  }
+}

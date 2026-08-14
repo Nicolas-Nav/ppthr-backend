@@ -10,6 +10,10 @@ import { ClaudeService } from '../src/modules/claude/claude.service';
 import { CorreosService } from '../src/modules/correos/correos.service';
 import { crearUsuarioYLoguear } from './utils/auth-helper';
 import { limpiarEmpresa, borrarEmpresaPorRut } from './utils/limpieza';
+import {
+  tokenDelUltimoCorreo,
+  type MockDeCorreo,
+} from './utils/token-de-correo';
 
 type ValoresRelleno = {
   escala?: number;
@@ -107,7 +111,9 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
     avisoEncuestaCompletada: jest.fn().mockResolvedValue(undefined),
     avisoLinkContinuacion: jest.fn().mockResolvedValue(undefined),
     avisoSolicitudPlan: jest.fn().mockResolvedValue(undefined),
-    invitacionCuenta: jest.fn().mockResolvedValue(undefined),
+    invitacionCuenta: jest
+      .fn<Promise<void>, unknown[]>()
+      .mockResolvedValue(undefined) as MockDeCorreo,
     avisoInformeActivado: jest.fn().mockResolvedValue(undefined),
   };
 
@@ -224,8 +230,11 @@ describe('Camino dorado: empresa -> diagnóstico -> solicitud -> ClienteSuite ->
 
     // El token en claro solo viaja en el enlace del correo: en la BD queda su
     // hash (F-01b). El 4º argumento de invitacionCuenta es esa url.
-    const url = correosMock.invitacionCuenta.mock.calls.at(-1)?.[3] as string;
-    const token = url.split('/activar/')[1];
+    const token = tokenDelUltimoCorreo(
+      correosMock.invitacionCuenta,
+      3,
+      'activar',
+    );
     expect(usuario.tokenActivacion).not.toBe(token);
 
     await request(app.getHttpServer())
