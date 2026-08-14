@@ -8,6 +8,8 @@ on:
   # hace saltar las excepciones de npm audit el día que caducan.
   schedule:
     - cron: "0 9 * * 1"
+  # Para lanzar a mano la comprobación de cabeceras tras un despliegue.
+  workflow_dispatch:
 
 permissions:
   contents: read
