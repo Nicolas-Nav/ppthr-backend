@@ -49,13 +49,32 @@ export class CorreosService {
   // se registra el error y se sigue — nunca debe tumbar el flujo que lo llama.
   // "to" y "subject" quedan explícitos (en vez de leerlos de un
   // SendMailOptions genérico) para que el log sea siempre un string real.
-  private async enviar(mensaje: {
-    to: string;
-    subject: string;
-    text: string;
-    html: string;
-    attachments?: { filename: string; content: Buffer; contentType: string }[];
-  }): Promise<void> {
+  /**
+   * Manda un correo.
+   *
+   * Por defecto NO propaga el error: casi todos estos correos son avisos, y
+   * perder una operación que ya se completó (un diagnóstico, una conversión a
+   * cliente) porque el SMTP tosió sería mucho peor que no avisar.
+   *
+   * `critico: true` invierte eso para los correos SIN los cuales la operación
+   * no tiene sentido. Hoy solo el código del segundo factor: si no llega, la
+   * persona no puede entrar, y tragarse el fallo la dejaría mirando una
+   * pantalla que le pide un código que nunca va a recibir.
+   */
+  private async enviar(
+    mensaje: {
+      to: string;
+      subject: string;
+      text: string;
+      html: string;
+      attachments?: {
+        filename: string;
+        content: Buffer;
+        contentType: string;
+      }[];
+    },
+    opciones?: { critico?: boolean },
+  ): Promise<void> {
     try {
       await this.transporter.sendMail({
         from: this.configService.get<string>('SMTP_USER'),
@@ -65,6 +84,7 @@ export class CorreosService {
       this.logger.warn(
         `No se pudo enviar el correo a ${mensaje.to} (asunto: "${mensaje.subject}"): ${error instanceof Error ? error.message : error}`,
       );
+      if (opciones?.critico) throw error;
     }
   }
 
@@ -261,6 +281,43 @@ export class CorreosService {
         cta: { texto: 'Definir mi contraseña', url },
       }),
     });
+  }
+
+  /**
+   * Segundo factor: código de acceso para una cuenta de administración.
+   *
+   * El código va en el cuerpo y NO como enlace: un enlace en el correo se
+   * reenvía, se previsualiza y lo abren los escáneres automáticos de algunos
+   * proveedores, que lo consumirían antes que la persona.
+   */
+  async codigoAcceso(
+    correo: string,
+    nombre: string,
+    codigo: string,
+    minutos: number,
+  ): Promise<void> {
+    const titulo = 'Tu código de acceso · PPT HR Solutions';
+    await this.enviar(
+      {
+        to: correo,
+        subject: `Código de acceso: ${codigo}`,
+        text: `Hola ${nombre}, tu código de acceso es ${codigo}. Vence en ${minutos} minutos. Si no intentaste entrar, cambia tu contraseña.`,
+        html: this.plantilla({
+          titulo,
+          preheader: `Tu código vence en ${minutos} minutos.`,
+          parrafos: [
+            `Hola <strong>${this.esc(nombre)}</strong>,`,
+            'Alguien está iniciando sesión con tu cuenta de administración. Usa este código para completar el acceso:',
+            `<div style="font-family:Arial,Helvetica,sans-serif;font-size:34px;font-weight:700;letter-spacing:10px;text-align:center;padding:18px 0;color:${NAVY_800};">${this.esc(codigo)}</div>`,
+            `El código vence en <strong>${this.esc(minutos)} minutos</strong> y sirve una sola vez.`,
+            'Si no fuiste tú, tu contraseña puede estar comprometida: cámbiala cuanto antes.',
+          ],
+        }),
+      },
+      // Sin este correo no hay acceso posible: el fallo tiene que llegar al
+      // usuario, no quedarse en un warning del log.
+      { critico: true },
+    );
   }
 
   // Recuperar contraseña: link para que el cliente defina una contraseña
