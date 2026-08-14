@@ -119,6 +119,13 @@ describe('Informes (e2e)', () => {
       resumenFortalezas: 'Su casa tiene un cumplimiento sólido.',
       conclusion:
         'La empresa está en un nivel intermedio; la prioridad es cerrar lo legal.',
+      // Faltaba en el mock aunque la interfaz lo declara obligatorio. Lo
+      // destapó la validación de esquema (H-15): el render lo consume y con un
+      // contenido real ausente habría fallado la descarga, no la generación.
+      pasosASeguir: [
+        { cuando: 'Esta semana', accion: 'Revisar los contratos vigentes.' },
+        { cuando: 'Este mes', accion: 'Implementar el control horario.' },
+      ],
     },
     HOJA_RUTA: {
       portada: {

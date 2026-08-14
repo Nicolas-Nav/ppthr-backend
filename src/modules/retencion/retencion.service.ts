@@ -77,15 +77,40 @@ export class RetencionService {
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async purgarAuditoria(): Promise<number> {
     const corte = addMeses(new Date(), -MESES_RETENCION_AUDITORIA);
-    const { count } = await this.prisma.registroAuditoria.deleteMany({
-      where: { timestamp: { lt: corte } },
-    });
-    if (count > 0) {
-      this.logger.log(
-        `Auditoría: ${count} registros anteriores a ${corte.toISOString().slice(0, 10)} eliminados.`,
-      );
+    try {
+      const { count } = await this.prisma.registroAuditoria.deleteMany({
+        where: { timestamp: { lt: corte } },
+      });
+      if (count > 0) {
+        this.logger.log(
+          `Auditoría: ${count} registros anteriores a ${corte.toISOString().slice(0, 10)} eliminados.`,
+        );
+      }
+      return count;
+    } catch (error) {
+      // Dos recomendaciones del análisis de seguridad chocan acá y conviene que
+      // el choque se vea: H-13 pide purgar esta tabla, y H-03 le quita el
+      // DELETE sobre ella al rol con el que corre la aplicación —justamente
+      // para que la evidencia no la pueda borrar el proceso que la escribe—.
+      //
+      // Aplicados los dos, esta purga NO puede funcionar desde acá, y es
+      // correcto que no funcione. Lo que no puede pasar es que falle en
+      // silencio todas las noches: quedaría una tabla creciendo sin plazo y
+      // una política de retención escrita que nadie aplica.
+      const mensaje = error instanceof Error ? error.message : String(error);
+      const sinPermiso = /permission denied|denegado/i.test(mensaje);
+      if (sinPermiso) {
+        this.logger.error(
+          'Auditoría: el rol de la aplicación no puede borrar registro_auditoria ' +
+            '(esperado si ya se aplicó el rol restringido de infra/sql/rol-runtime.sql). ' +
+            'La purga tiene que correr como un job aparte con el rol dueño. ' +
+            'Ver docs/retencion-datos.md.',
+        );
+      } else {
+        this.logger.error(`Auditoría: falló la purga — ${mensaje}`);
+      }
+      return 0;
     }
-    return count;
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_4AM)

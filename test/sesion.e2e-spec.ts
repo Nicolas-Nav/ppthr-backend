@@ -236,6 +236,57 @@ describe('Sesión con cookies (e2e)', () => {
     expect(acciones).toContain('LOGIN_FALLIDO');
   });
 
+  it('bloquea la CUENTA tras 10 intentos fallidos, no solo la IP (H-02)', async () => {
+    // El throttler cuenta por IP y vive en la memoria de cada instancia: con 4
+    // instancias en Cloud Run el límite de 10/min del login son hasta 40, y se
+    // reinicia al escalar a cero. Este contador vive en la base, así que no
+    // depende de la instancia ni de desde dónde se ataque.
+    const correoBloqueo = 'sesion-bloqueo-smoke@ppthr.cl';
+    await prisma.usuario.deleteMany({ where: { correo: correoBloqueo } });
+    await prisma.usuario.create({
+      data: {
+        nombre: 'Bloqueo Smoke',
+        correo: correoBloqueo,
+        passwordHash: await bcrypt.hash(password, 12),
+        rol: 'EMPRESA',
+      },
+    });
+
+    // Se deja el contador a un paso del tope en vez de hacer 10 peticiones: el
+    // login está limitado a 10/min por IP y este spec ya gastó varias.
+    await prisma.usuario.update({
+      where: { correo: correoBloqueo },
+      data: { intentosLogin: 9 },
+    });
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: correoBloqueo, password: 'incorrecta' })
+      .expect(401);
+
+    const u = await prisma.usuario.findUniqueOrThrow({
+      where: { correo: correoBloqueo },
+    });
+    expect(u.bloqueadoHasta).not.toBeNull();
+    expect(u.bloqueadoHasta!.getTime()).toBeGreaterThan(Date.now());
+    // El contador se reinicia con el bloqueo: al vencer, la persona vuelve a
+    // tener sus 10 intentos en vez de quedar a uno del bloqueo para siempre.
+    expect(u.intentosLogin).toBe(0);
+
+    // Con la contraseña CORRECTA tampoco entra mientras dure el bloqueo, y el
+    // mensaje es el mismo de siempre: decir "cuenta bloqueada" confirmaría que
+    // el correo existe.
+    const res = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: correoBloqueo, password })
+      .expect(401);
+    expect((res.body as { message: { message: string } }).message.message).toBe(
+      'Correo o contraseña incorrectos',
+    );
+
+    await prisma.usuario.deleteMany({ where: { correo: correoBloqueo } });
+  });
+
   // ─── PT-14 · CSRF ───────────────────────────────────────────────────────
   describe('PT-14 · CSRF', () => {
     it('una escritura con cookies pero sin cabecera X-CSRF-Token → 403', async () => {

@@ -26,10 +26,12 @@ export function tokenDelUltimoCorreo(
   if (typeof url !== 'string') {
     throw new Error(`El argumento ${indiceUrl} del correo no es una URL`);
   }
-  const token = url.split(`/${segmento}/`)[1];
+  // El token va tras '#', no tras '/' (H-01): el fragmento no llega al
+  // servidor, así que no queda en los logs de petición.
+  const token = url.split(`/${segmento}#`)[1];
   if (!token) {
     throw new Error(
-      `El enlace no contiene un token tras /${segmento}/: ${url}`,
+      `El enlace no contiene un token tras /${segmento}#: ${url}`,
     );
   }
   return token;

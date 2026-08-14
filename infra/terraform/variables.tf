@@ -41,6 +41,23 @@ variable "db_disk_type" {
   default     = "PD_HDD"
 }
 
+variable "db_runtime_password" {
+  # Clave del rol de EJECUCIÓN (`ppthr_app_rt`, ver infra/sql/rol-runtime.sql).
+  #
+  # Vacío = la app sigue conectándose con el rol dueño, como hasta ahora. Es el
+  # default a propósito: el rol hay que crearlo primero en la base, y un
+  # `terraform apply` que apuntara a un rol inexistente dejaría el servicio sin
+  # poder conectarse.
+  #
+  # Orden correcto para activarlo:
+  #   1. psql ... -f infra/sql/rol-runtime.sql   (con el rol dueño)
+  #   2. poner la clave acá y `terraform apply`
+  description = "Clave del rol de ejecución restringido. Vacío = usar el rol dueño."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "db_ip_publica" {
   # Por defecto SIN IP pública (H-06): el backend se conecta por socket Unix
   # desde Cloud Run y nunca la usó, así que tenerla asignada era superficie

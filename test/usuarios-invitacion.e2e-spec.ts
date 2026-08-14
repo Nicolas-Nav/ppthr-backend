@@ -132,7 +132,8 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
 
   it('una invitación con token inexistente => 404', async () => {
     await request(app.getHttpServer())
-      .get('/usuarios/activacion/token-que-no-existe')
+      .get('/usuarios/activacion')
+      .set('X-Ppthr-Token', 'token-que-no-existe')
       .expect(404);
   });
 
@@ -141,7 +142,8 @@ describe('Invitación y activación de cuenta (A2) (e2e)', () => {
     const token = tokenDelCorreo();
 
     const datos = await request(app.getHttpServer())
-      .get(`/usuarios/activacion/${token}`)
+      .get('/usuarios/activacion')
+      .set('X-Ppthr-Token', token)
       .expect(200);
     expect((datos.body as { correo: string }).correo).toBe(empresaCorreo);
 

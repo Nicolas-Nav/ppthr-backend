@@ -32,8 +32,18 @@ describe('Health (e2e)', () => {
 
   it('no se queda sin cuota: aguanta más peticiones que el límite global', async () => {
     // El tope global es 100/min por IP. Con @SkipThrottle, 120 seguidas pasan.
-    for (let i = 0; i < 120; i++) {
-      await request(app.getHttpServer()).get('/health').expect(200);
+    //
+    // Van en tandas de 20 en paralelo y no una por una: cada /health hace un
+    // SELECT 1 contra la base remota, así que en serie son 120 idas y vueltas
+    // de red y el test se pasaba de los 60 s por latencia, no por un fallo.
+    // En tandas se mide lo que interesa —que el contador no se agote— sin
+    // depender de lo lejos que esté la base.
+    for (let tanda = 0; tanda < 6; tanda++) {
+      await Promise.all(
+        Array.from({ length: 20 }, () =>
+          request(app.getHttpServer()).get('/health').expect(200),
+        ),
+      );
     }
-  }, 60000);
+  }, 120000);
 });

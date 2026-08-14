@@ -221,10 +221,21 @@ locals {
   #   otra rama.
   # - vm → sí abre TCP contra la VM de Postgres. Va `require` para no mandar
   #   credenciales y datos personales en claro por la subred (F-13).
+  #
+  # Rol de EJECUCIÓN separado del rol dueño (H-03). El dueño (var.db_user) crea
+  # las tablas al migrar; la app corre con ppthr_app_rt, que no puede alterar ni
+  # borrar `registro_auditoria` ni tocar el esquema. Mientras
+  # db_runtime_password esté vacío se usa el dueño, que es el estado anterior:
+  # así este cambio no rompe un despliegue hecho antes de crear el rol.
+  # Procedimiento: infra/sql/rol-runtime.sql
+  usa_rol_runtime = var.db_runtime_password != ""
+  db_usuario      = local.usa_rol_runtime ? "ppthr_app_rt" : var.db_user
+  db_clave        = local.usa_rol_runtime ? var.db_runtime_password : var.db_password
+
   database_url = local.is_cloudsql ? (
-    "postgresql://${var.db_user}:${var.db_password}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
+    "postgresql://${local.db_usuario}:${local.db_clave}@localhost/${var.db_name}?host=/cloudsql/${local.cloudsql_conn}&sslmode=disable"
     ) : (
-    "postgresql://${var.db_user}:${var.db_password}@${local.vm_ip}:5432/${var.db_name}?sslmode=require"
+    "postgresql://${local.db_usuario}:${local.db_clave}@${local.vm_ip}:5432/${var.db_name}?sslmode=require"
   )
 
   secrets = {
