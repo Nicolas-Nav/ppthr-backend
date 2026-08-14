@@ -50,6 +50,16 @@ export class ClientesSuiteService {
       },
     });
 
+    // Los enlaces públicos de diagnóstico de esta empresa dejan de servir
+    // (H-05). Desde que hay cuenta, el acceso correcto es con sesión: el token
+    // de continuación no caducaba, así que sin esto un enlace de hace meses
+    // seguiría abriendo los datos de un cliente que ya paga, y cualquiera con
+    // ese correo reenviado podría además generar solicitudes a su nombre.
+    await this.prisma.diagnostico.updateMany({
+      where: { empresaId: empresa.id, tokenRevocadoEn: null },
+      data: { tokenRevocadoEn: new Date() },
+    });
+
     // La invitación sale en el mismo paso: antes era un segundo botón y quedaba
     // gente convertida que nunca podía entrar porque nadie lo apretaba.
     //

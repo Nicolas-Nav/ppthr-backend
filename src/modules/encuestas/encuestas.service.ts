@@ -17,6 +17,13 @@ import { CorreosService } from '../correos/correos.service';
 import { PreguntasService } from '../preguntas/preguntas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 
+/**
+ * Vigencia del enlace de continuación. 90 días es holgado para responder un
+ * diagnóstico (los reales se completan en días) y acota la ventana en que un
+ * enlace reenviado o filtrado sigue sirviendo.
+ */
+const DIAS_VIGENCIA_TOKEN = 90;
+
 @Injectable()
 export class EncuestasService {
   private readonly logger = new Logger(EncuestasService.name);
@@ -34,7 +41,13 @@ export class EncuestasService {
     // abandono y conversión distinguen "iniciados" de "completados". Pasa a
     // COMPLETADO en finalizar(). (FORMULARIO quedó en desuso.)
     const diagnostico = await this.prisma.diagnostico.create({
-      data: { empresaId, estado: 'INICIADO' },
+      data: {
+        empresaId,
+        estado: 'INICIADO',
+        tokenExpira: new Date(
+          Date.now() + DIAS_VIGENCIA_TOKEN * 24 * 60 * 60 * 1000,
+        ),
+      },
       include: { empresa: true },
     });
 
@@ -118,11 +131,24 @@ export class EncuestasService {
     return this.iniciar(anterior.empresaId);
   }
 
+  /**
+   * Puerta única de todas las rutas `:token` (H-05).
+   *
+   * Un token caducado o revocado devuelve el MISMO 404 que uno inexistente, a
+   * propósito: distinguirlos le confirmaría a quien prueba enlaces viejos que
+   * ese diagnóstico existe y a qué empresa pertenece.
+   */
   private async getDiagnosticoPorToken(token: string) {
     const diagnostico = await this.prisma.diagnostico.findUnique({
       where: { tokenContinuacion: token },
     });
     if (!diagnostico) throw new NotFoundException('Diagnóstico no encontrado');
+
+    const vencido =
+      diagnostico.tokenExpira !== null && diagnostico.tokenExpira < new Date();
+    if (diagnostico.tokenRevocadoEn !== null || vencido) {
+      throw new NotFoundException('Diagnóstico no encontrado');
+    }
     return diagnostico;
   }
 

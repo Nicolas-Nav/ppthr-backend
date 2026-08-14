@@ -2,19 +2,26 @@ import {
   Body,
   Controller,
   Get,
-  Param,
   Post,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Auditoria } from '../../common/decorators/auditoria.decorator';
+import { TokenCabecera } from '../../common/token-cabecera';
 import { EncuestasService } from './encuestas.service';
 import { GuardarRespuestaDto } from './dto/guardar-respuesta.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/jwt.strategy';
 
+/**
+ * El token del diagnóstico va en la cabecera `x-ppthr-token`, no en la ruta
+ * (H-01). Cloud Run registra la URL completa de cada petición en sus logs, así
+ * que con el token en el path bastaba tener acceso a los logs del proyecto para
+ * abrir el diagnóstico de cualquier empresa y descargar su informe. Las
+ * cabeceras no se registran.
+ */
 @Controller('encuestas')
 export class EncuestasController {
   constructor(private readonly encuestasService: EncuestasService) {}
@@ -41,8 +48,8 @@ export class EncuestasController {
   // esta ruta lo reintroducía por otro camino (H-04).
   @Throttle({ default: { ttl: 3_600_000, limit: 3 } })
   @Auditoria('CREAR', 'diagnosticos')
-  @Post(':token/rehacer')
-  rehacer(@Param('token') token: string) {
+  @Post('diagnostico/rehacer')
+  rehacer(@TokenCabecera() token: string) {
     return this.encuestasService.rehacer(token);
   }
 
@@ -53,28 +60,28 @@ export class EncuestasController {
   // (F-05). Una encuesta real hace ~194 POST seguidos, de ahí los 300.
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Auditoria('LEER', 'diagnosticos')
-  @Get(':token')
-  obtenerDiagnostico(@Param('token') token: string) {
+  @Get('diagnostico')
+  obtenerDiagnostico(@TokenCabecera() token: string) {
     return this.encuestasService.obtenerDiagnostico(token);
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 300 } })
-  @Post(':token/respuestas')
+  @Post('diagnostico/respuestas')
   guardarRespuesta(
-    @Param('token') token: string,
+    @TokenCabecera() token: string,
     @Body() dto: GuardarRespuestaDto,
   ) {
     return this.encuestasService.guardarRespuesta(token, dto);
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 120 } })
-  @Get(':token/progreso')
-  progreso(@Param('token') token: string) {
+  @Get('diagnostico/progreso')
+  progreso(@TokenCabecera() token: string) {
     return this.encuestasService.obtenerProgreso(token);
   }
 
-  @Post(':token/finalizar')
-  finalizar(@Param('token') token: string) {
+  @Post('diagnostico/finalizar')
+  finalizar(@TokenCabecera() token: string) {
     return this.encuestasService.finalizar(token);
   }
 
@@ -82,17 +89,17 @@ export class EncuestasController {
   // mientras el Informe Ejecutivo se genera en segundo plano tras finalizar
   // (ver EncuestasService.generarInformeYAvisar). Puede pollearse seguido.
   @Throttle({ default: { ttl: 60_000, limit: 120 } })
-  @Get(':token/informe-ejecutivo/estado')
-  estadoInformeEjecutivo(@Param('token') token: string) {
+  @Get('diagnostico/informe-ejecutivo/estado')
+  estadoInformeEjecutivo(@TokenCabecera() token: string) {
     return this.encuestasService.estadoEjecutivo(token);
   }
 
   // Descarga pública del Informe Ejecutivo (PDF), autorizada por el token (la
   // usa el botón en la página de Resultados). El Ejecutivo es gratuito.
   @Auditoria('EXPORTAR', 'informes_generados')
-  @Get(':token/informe-ejecutivo')
+  @Get('diagnostico/informe-ejecutivo')
   async descargarEjecutivo(
-    @Param('token') token: string,
+    @TokenCabecera() token: string,
   ): Promise<StreamableFile> {
     const archivo =
       await this.encuestasService.descargarEjecutivoPublico(token);
