@@ -73,7 +73,14 @@ async function bootstrap() {
     next();
   });
 
-  app.enableCors({ origin: configService.get<string[]>('app.corsOrigin') });
+  app.enableCors({
+    origin: configService.get<string[]>('app.corsOrigin'),
+    // Necesario para las cookies de sesión (F-02b): sin esto el navegador ni
+    // las manda ni acepta las que devuelve el backend, porque en producción
+    // frontend y backend son dominios distintos de Cloud Run.
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+  });
   configurarApp(app);
   app.useGlobalInterceptors(new LoggingInterceptor());
 
