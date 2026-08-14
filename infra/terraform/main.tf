@@ -169,9 +169,26 @@ resource "google_sql_database_instance" "pg" {
       enabled                        = true
       point_in_time_recovery_enabled = var.db_pitr
       start_time                     = "07:00"
+      # Solo aplica si db_pitr = true, que en el MVP es false por coste: hoy
+      # solo hay respaldo diario. Cuando se active, 7 días de log permiten
+      # volver a un instante concreto en vez de perder el día entero.
+      transaction_log_retention_days = var.db_pitr ? 7 : null
     }
     ip_configuration {
-      ipv4_enabled = true
+      # SIN IP pública (H-06). El backend se conecta por socket Unix
+      # (host=/cloudsql/...) desde Cloud Run, así que nunca la usaba. Tenerla
+      # asignada era superficie gratis sobre el activo que guarda el 100% de
+      # los datos personales: bastaba con que alguien añadiera un
+      # `authorized_networks` "temporal" para depurar —el patrón de siempre—
+      # para dejar la base expuesta a internet.
+      #
+      # OJO al desplegar: sin IP pública, redeploy.sh necesita el Cloud SQL Auth
+      # Proxy con `--private-ip`, y eso exige estar dentro de la VPC. El
+      # procedimiento para una migración desde fuera está en la variable.
+      ipv4_enabled = var.db_ip_publica
+      # Cifrado siempre. Hoy la app va por socket Unix y no lo necesita, pero
+      # esto cubre al proxy de las migraciones y a cualquier cliente futuro.
+      ssl_mode = "ENCRYPTED_ONLY"
     }
   }
   deletion_protection = true

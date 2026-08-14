@@ -99,8 +99,22 @@ export class EncuestasService {
   // anterior suyo (lo usa el botón "Rehacer diagnóstico" de Resultados, que es
   // público): tener el token ya prueba acceso a esa empresa, igual que en el
   // resto de las rutas :token de este controller.
+  /**
+   * Rehacer: si ya hay un diagnóstico empezado y sin terminar, se devuelve ese
+   * en vez de crear otro.
+   *
+   * No es solo por limpieza: `iniciar()` manda un correo, así que sin esta
+   * guarda cada pulsación del botón —o cada llamada de alguien con el token—
+   * era una fila más y un correo más al titular (H-04). Devolver el que ya
+   * existe es además lo que la persona espera: retomar lo que dejó a medias.
+   */
   async rehacer(token: string) {
     const anterior = await this.getDiagnosticoPorToken(token);
+    const abierto = await this.prisma.diagnostico.findFirst({
+      where: { empresaId: anterior.empresaId, estado: 'INICIADO' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (abierto) return abierto;
     return this.iniciar(anterior.empresaId);
   }
 

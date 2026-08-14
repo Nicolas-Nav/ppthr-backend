@@ -83,6 +83,17 @@ enum AccionAuditoria {
   ACTUALIZAR
   ELIMINAR
   EXPORTAR
+  // Eventos de sesión (H-09). Antes solo quedaban en el log de texto de Nest,
+  // que no es evidencia consultable ni tiene la misma retención: no se podía
+  // responder "¿quién entró a la cuenta de administración, desde qué IP y
+  // cuándo?", que es la primera pregunta de cualquier incidente.
+  LOGIN_OK
+  LOGIN_FALLIDO
+  MFA_EMITIDO
+  MFA_FALLIDO
+  SESION_CERRADA
+  // El mejor indicador de robo de sesión que tiene el sistema.
+  REFRESH_REUSADO
 }
 
 // ---------------- Sector 1 · Empresa Lead (posible cliente) ----------------

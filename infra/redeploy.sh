@@ -55,7 +55,14 @@ else
 
   CONN="$(cd terraform && terraform output -raw sql_connection_name)"
   LOG_PROXY="$(mktemp)"
-  "$PROXY" "$CONN" --port "$PUERTO_PROXY" > "$LOG_PROXY" 2>&1 &
+  # --private-ip es obligatorio desde que la instancia dejó de tener IP pública
+  # (H-06, ipv4_enabled = false). Sin esto el proxy intenta la IP pública, no la
+  # encuentra y las migraciones no llegan a correr.
+  #
+  # Requiere que la máquina que ejecuta este script alcance la VPC. Si no
+  # (por ejemplo desde un portátil fuera de la red), las opciones son un túnel
+  # IAP o reactivar la IP pública SOLO durante la ventana de migración.
+  "$PROXY" "$CONN" --private-ip --port "$PUERTO_PROXY" > "$LOG_PROXY" 2>&1 &
   PROXY_PID=$!
   # Pase lo que pase (error o Ctrl+C), el proxy se cierra.
   trap 'kill "$PROXY_PID" 2>/dev/null || true; rm -f "$LOG_PROXY"' EXIT

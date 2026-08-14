@@ -70,9 +70,10 @@ export class AuthController {
   @Post('login')
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const resultado = await this.authService.login(dto);
+    const resultado = await this.authService.login(dto, req.ip);
 
     if (esMfaPendiente(resultado)) {
       // 200 y no 201: no se creó ninguna sesión, solo se mandó un código. El
@@ -99,9 +100,10 @@ export class AuthController {
   @Post('mfa/verificar')
   async verificarMfa(
     @Body() dto: VerificarMfaDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const sesion = await this.authService.verificarMfa(dto);
+    const sesion = await this.authService.verificarMfa(dto, req.ip);
     return this.responderConSesion(res, sesion);
   }
 
@@ -118,7 +120,10 @@ export class AuthController {
   ) {
     const cookies = (req.cookies ?? {}) as Record<string, string | undefined>;
     try {
-      const sesion = await this.authService.refrescar(cookies[COOKIE_REFRESH]);
+      const sesion = await this.authService.refrescar(
+        cookies[COOKIE_REFRESH],
+        req.ip,
+      );
       return this.responderConSesion(res, sesion, cookies[COOKIE_CSRF]);
     } catch (error) {
       // Si el refresh no sirve, se limpian las cookies: si no, el navegador
@@ -131,7 +136,7 @@ export class AuthController {
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const cookies = (req.cookies ?? {}) as Record<string, string | undefined>;
-    await this.authService.cerrarSesion(cookies[COOKIE_REFRESH]);
+    await this.authService.cerrarSesion(cookies[COOKIE_REFRESH], req.ip);
     borrarCookiesSesion(res, this.produccion);
     return { ok: true };
   }

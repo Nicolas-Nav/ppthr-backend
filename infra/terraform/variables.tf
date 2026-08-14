@@ -41,7 +41,35 @@ variable "db_disk_type" {
   default     = "PD_HDD"
 }
 
+variable "db_ip_publica" {
+  # Por defecto SIN IP pública (H-06): el backend se conecta por socket Unix
+  # desde Cloud Run y nunca la usó, así que tenerla asignada era superficie
+  # gratis sobre el activo que guarda todos los datos personales. Bastaba con
+  # que alguien añadiera un `authorized_networks` "temporal" para depurar
+  # —el patrón de siempre— para dejar la base expuesta a internet.
+  #
+  # Es una variable y no un valor fijo porque tiene una consecuencia operativa
+  # real: `redeploy.sh` corre las migraciones por el Cloud SQL Auth Proxy desde
+  # la máquina de quien despliega, y con IP privada eso exige estar dentro de la
+  # VPC (Cloud Shell, una VM, o un túnel IAP). Desde un portátil no funciona.
+  #
+  # Para migrar desde fuera: poner true, `terraform apply`, migrar y devolverlo
+  # a false. Es más trabajo que dejarla encendida, y esa es la idea: encendida
+  # "por si acaso" se queda encendida para siempre.
+  description = "IP pública en Cloud SQL. false = solo IP privada (recomendado)."
+  type        = bool
+  default     = false
+}
+
 variable "db_pitr" {
+  # APAGADO en el MVP por decisión de coste (14-08-2026), aunque el análisis de
+  # seguridad lo recomendaba (H-06). Consecuencia asumida a sabiendas: solo hay
+  # un respaldo diario, así que un borrado accidental o un ransomware cuestan
+  # hasta 24 horas de datos de clientes; no se puede volver a un instante
+  # concreto.
+  #
+  # Revisar cuando haya clientes de pago con datos que no se puedan reconstruir:
+  # es cambiar esto a true y aplicar, sin migración ni tiempo de caída.
   description = "Point-in-time recovery. false = más barato (solo backup diario)."
   type        = bool
   default     = false

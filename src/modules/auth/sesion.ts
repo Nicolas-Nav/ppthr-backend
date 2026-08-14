@@ -8,10 +8,26 @@ import type { CookieOptions, Response } from 'express';
  * basta para llevarse la sesión entera. Una cookie `HttpOnly` no es legible
  * desde JavaScript, así que ese mismo XSS ya no puede exfiltrarla.
  */
-export const COOKIE_ACCESO = 'ppthr_sesion';
-export const COOKIE_REFRESH = 'ppthr_refresh';
+/**
+ * El prefijo `__Host-` no es decorativo: el navegador RECHAZA una cookie con ese
+ * nombre si no viene con `Secure`, `Path=/` y sin `Domain`. La garantía deja de
+ * depender de que nadie se equivoque al escribir las opciones.
+ *
+ * Hoy el riesgo es teórico porque `run.app` está en la Public Suffix List y un
+ * servicio hermano no puede escribir cookies para el backend. Deja de serlo en
+ * cuanto se activen `app.ppthr.cl` y `api.ppthr.cl` (las variables ya están en
+ * terraform.tfvars, esperando el DNS): desde ahí, un XSS en cualquier subdominio
+ * de ppthr.cl podría fijar cookies en `.ppthr.cl` y hacer cookie tossing contra
+ * la de CSRF. Por eso va ANTES del mapeo de dominios, no después (H-14).
+ *
+ * En local no se usa: `__Host-` exige HTTPS y el desarrollo va por http.
+ */
+const PREFIJO = process.env.NODE_ENV === 'production' ? '__Host-' : '';
+
+export const COOKIE_ACCESO = `${PREFIJO}ppthr_sesion`;
+export const COOKIE_REFRESH = `${PREFIJO}ppthr_refresh`;
 /** No es HttpOnly a propósito: el navegador la manda sola y el servidor la lee. */
-export const COOKIE_CSRF = 'ppthr_csrf';
+export const COOKIE_CSRF = `${PREFIJO}ppthr_csrf`;
 
 /** El access token es corto porque no se puede revocar de golpe: se deja vencer. */
 export const MINUTOS_ACCESO = 15;

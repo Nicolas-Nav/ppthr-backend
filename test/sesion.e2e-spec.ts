@@ -28,6 +28,13 @@ describe('Sesión con cookies (e2e)', () => {
       .expect(201);
   }
 
+  // Una sesión reutilizable. El login está limitado a 10/min por IP y este
+  // spec haría muchos más: los tests que no prueban el login EN SÍ comparten
+  // esta, y solo abren una propia los que necesitan un token fresco (rotación,
+  // logout, revocación) o los que comprueban la respuesta del propio login.
+  let sesionCompartida: string;
+  let csrfCompartido: string;
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -51,10 +58,16 @@ describe('Sesión con cookies (e2e)', () => {
         rol: 'EMPRESA',
       },
     });
+
+    const compartida = await login();
+    sesionCompartida = cookie(compartida, 'ppthr_sesion')!;
+    csrfCompartido = (compartida.body as { csrfToken: string }).csrfToken;
   }, 30000);
 
   afterAll(async () => {
-    await prisma.usuario.deleteMany({ where: { correo } });
+    await prisma.usuario.deleteMany({
+      where: { correo: { in: [correo, 'sesion-revoca-smoke@ppthr.cl'] } },
+    });
     await app.close();
   });
 
@@ -74,12 +87,9 @@ describe('Sesión con cookies (e2e)', () => {
   });
 
   it('la cookie de sesión autentica sin cabecera Authorization', async () => {
-    const res = await login();
-    const sesion = cookie(res, 'ppthr_sesion')!;
-
     const yo = await request(app.getHttpServer())
       .get('/auth/session')
-      .set('Cookie', sesion)
+      .set('Cookie', sesionCompartida)
       .expect(200);
     expect((yo.body as { usuario: { correo: string } }).usuario.correo).toBe(
       correo,
@@ -142,12 +152,29 @@ describe('Sesión con cookies (e2e)', () => {
   });
 
   it('cambiar la contraseña revoca los refresh ya emitidos', async () => {
-    const res = await login();
+    // Usuario propio: subir tokenVersion invalida TODAS las sesiones de esa
+    // cuenta —que es justamente lo que se está probando— y con el usuario
+    // compartido mataría la sesión que reutilizan los demás tests.
+    const otroCorreo = 'sesion-revoca-smoke@ppthr.cl';
+    await prisma.usuario.deleteMany({ where: { correo: otroCorreo } });
+    await prisma.usuario.create({
+      data: {
+        nombre: 'Revocación Smoke',
+        correo: otroCorreo,
+        passwordHash: await bcrypt.hash(password, 12),
+        rol: 'EMPRESA',
+      },
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: otroCorreo, password })
+      .expect(201);
     const refresh = cookie(res, 'ppthr_refresh')!;
 
     // Simula el restablecimiento: sube tokenVersion y revoca los refresh.
     const usuario = await prisma.usuario.findUniqueOrThrow({
-      where: { correo },
+      where: { correo: otroCorreo },
     });
     await prisma.usuario.update({
       where: { id: usuario.id },
@@ -162,46 +189,79 @@ describe('Sesión con cookies (e2e)', () => {
       .post('/auth/refresh')
       .set('Cookie', refresh)
       .expect(401);
+
+    await prisma.usuario.deleteMany({ where: { correo: otroCorreo } });
+  });
+
+  it('las respuestas de la API declaran Cache-Control: no-store (H-08)', async () => {
+    // En producción el navegador llama DIRECTO al backend, así que estas
+    // respuestas —las que llevan los datos reales— necesitan su propia
+    // política de caché; la del frontend no las cubre.
+    const yo = await request(app.getHttpServer())
+      .get('/auth/session')
+      .set('Cookie', sesionCompartida)
+      .expect(200);
+    expect(yo.headers['cache-control']).toBe('no-store');
+  });
+
+  it('el banco de preguntas sí se puede cachear: declara la suya y gana', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/preguntas')
+      .expect(200);
+    expect(res.headers['cache-control']).toMatch(/max-age=3600/);
+  });
+
+  it('los eventos de sesión quedan en el registro de auditoría (H-09)', async () => {
+    const usuario = await prisma.usuario.findUniqueOrThrow({
+      where: { correo },
+    });
+    await prisma.registroAuditoria.deleteMany({
+      where: { usuarioId: usuario.id },
+    });
+
+    await login();
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo, password: 'clave-incorrecta' })
+      .expect(401);
+
+    // El registro se escribe sin await para no retrasar el login.
+    await new Promise((r) => setTimeout(r, 400));
+    const eventos = await prisma.registroAuditoria.findMany({
+      where: { usuarioId: usuario.id, recurso: 'sesiones' },
+      select: { accion: true },
+    });
+    const acciones = eventos.map((e) => e.accion);
+    expect(acciones).toContain('LOGIN_OK');
+    expect(acciones).toContain('LOGIN_FALLIDO');
   });
 
   // ─── PT-14 · CSRF ───────────────────────────────────────────────────────
   describe('PT-14 · CSRF', () => {
     it('una escritura con cookies pero sin cabecera X-CSRF-Token → 403', async () => {
-      const res = await login();
-      const sesion = cookie(res, 'ppthr_sesion')!;
-      const csrf = (res.body as { csrfToken: string }).csrfToken;
-
       // Esto es exactamente lo que puede montar una página de otro sitio: el
       // navegador adjunta las cookies, pero no la cabecera, porque para
       // ponerla habría que leer un valor que CORS le impide ver.
       await request(app.getHttpServer())
         .post('/auth/logout')
-        .set('Cookie', [sesion, `ppthr_csrf=${csrf}`])
+        .set('Cookie', [sesionCompartida, `ppthr_csrf=${csrfCompartido}`])
         .expect(403);
     });
 
     it('con la cabecera pero con otro valor → 403', async () => {
-      const res = await login();
-      const sesion = cookie(res, 'ppthr_sesion')!;
-      const csrf = (res.body as { csrfToken: string }).csrfToken;
-
       await request(app.getHttpServer())
         .post('/auth/logout')
-        .set('Cookie', [sesion, `ppthr_csrf=${csrf}`])
+        .set('Cookie', [sesionCompartida, `ppthr_csrf=${csrfCompartido}`])
         .set('X-CSRF-Token', 'a'.repeat(64))
         .expect(403);
     });
 
     it('un Origin ajeno → 403 aunque el token venga bien', async () => {
-      const res = await login();
-      const sesion = cookie(res, 'ppthr_sesion')!;
-      const csrf = (res.body as { csrfToken: string }).csrfToken;
-
       await request(app.getHttpServer())
         .post('/auth/logout')
         .set('Origin', 'https://sitio-malicioso.test')
-        .set('Cookie', [sesion, `ppthr_csrf=${csrf}`])
-        .set('X-CSRF-Token', csrf)
+        .set('Cookie', [sesionCompartida, `ppthr_csrf=${csrfCompartido}`])
+        .set('X-CSRF-Token', csrfCompartido)
         .expect(403);
     });
 
@@ -219,10 +279,9 @@ describe('Sesión con cookies (e2e)', () => {
     });
 
     it('una lectura (GET) no exige CSRF', async () => {
-      const res = await login();
       await request(app.getHttpServer())
         .get('/auth/session')
-        .set('Cookie', cookie(res, 'ppthr_sesion')!)
+        .set('Cookie', sesionCompartida)
         .expect(200);
     });
   });

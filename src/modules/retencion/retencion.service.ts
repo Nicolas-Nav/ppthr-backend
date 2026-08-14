@@ -10,6 +10,8 @@ import { AuditoriaService } from '../../common/audit/auditoria.service';
 // acá ("mientras dure el contrato"): el schema todavía no registra cuándo
 // termina un contrato, así que ese caso queda fuera hasta que exista ese dato.
 const MESES_RETENCION = 24;
+/** Plazo del registro de auditoría. Documentado en docs/retencion-datos.md. */
+const MESES_RETENCION_AUDITORIA = 12;
 const HITOS_AVISO = [30, 14, 7, 1] as const;
 type HitoAviso = (typeof HITOS_AVISO)[number];
 
@@ -52,6 +54,39 @@ export class RetencionService {
     private readonly configService: ConfigService,
     private readonly auditoriaService: AuditoriaService,
   ) {}
+
+  /**
+   * Purga del registro de auditoría (H-13).
+   *
+   * La IP es un dato personal y `registro_auditoria` la guarda en cada
+   * operación, incluidas las rutas públicas por token. La tabla crecía sin
+   * plazo declarado, que es justo lo que el resto del sistema sí resuelve para
+   * `Empresa`. 12 meses es lo habitual para un log de auditoría: suficiente
+   * para investigar un incidente, acotado para la minimización que pide la Ley
+   * 21.719.
+   *
+   * A diferencia del borrado de empresas, esta purga NO depende del
+   * interruptor `RETENCION_BORRADO_AUTOMATICO`: ese existe porque borrar una
+   * empresa destruye el trabajo de un cliente; borrar trazas viejas es
+   * mantenimiento y no tiene vuelta atrás que temer.
+   *
+   * Nota para cuando se aplique H-03 (rol de BD restringido): el rol de runtime
+   * no podrá borrar de esta tabla —esa es la idea— así que esta purga tendrá
+   * que correr como un job aparte con el rol dueño.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async purgarAuditoria(): Promise<number> {
+    const corte = addMeses(new Date(), -MESES_RETENCION_AUDITORIA);
+    const { count } = await this.prisma.registroAuditoria.deleteMany({
+      where: { timestamp: { lt: corte } },
+    });
+    if (count > 0) {
+      this.logger.log(
+        `Auditoría: ${count} registros anteriores a ${corte.toISOString().slice(0, 10)} eliminados.`,
+      );
+    }
+    return count;
+  }
 
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async ejecutarProgramado(): Promise<void> {

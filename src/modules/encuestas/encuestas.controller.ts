@@ -32,6 +32,14 @@ export class EncuestasController {
 
   // Rehacer el diagnóstico: público como el resto de las rutas :token, pero
   // autorizado por el token de un diagnóstico anterior de la misma empresa.
+  //
+  // 3 por hora y no el global de 100/min: cada llamada crea una fila Y manda un
+  // correo al titular. Con el límite global, quien tuviera el token —que no
+  // caduca— podía generarle 100 diagnósticos y 100 correos por minuto a la
+  // empresa: acoso dirigido y riesgo de que el remitente pierda reputación.
+  // El mismo patrón ya se había evitado en EmpresasService.repetirDiagnostico;
+  // esta ruta lo reintroducía por otro camino (H-04).
+  @Throttle({ default: { ttl: 3_600_000, limit: 3 } })
   @Auditoria('CREAR', 'diagnosticos')
   @Post(':token/rehacer')
   rehacer(@Param('token') token: string) {

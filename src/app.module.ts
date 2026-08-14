@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
-import { AuditoriaService } from './common/audit/auditoria.service';
+import { AuditoriaModule } from './common/audit/auditoria.module';
 import { HealthController } from './common/health.controller';
 import { AuditoriaInterceptor } from './common/interceptors/auditoria.interceptor';
 import { EmpresasModule } from './modules/empresas/empresas.module';
@@ -42,6 +42,7 @@ import { validarEntorno } from './config/env.validation';
     // un @Throttle más estricto. Usa req.ip, que respeta el trust proxy de main.ts.
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     ScheduleModule.forRoot(),
+    AuditoriaModule,
     PrismaModule,
     EmpresasModule,
     EncuestasModule,
@@ -62,7 +63,6 @@ import { validarEntorno } from './config/env.validation';
   ],
   controllers: [HealthController],
   providers: [
-    AuditoriaService,
     { provide: APP_INTERCEPTOR, useClass: AuditoriaInterceptor },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     // Global: cubre TODAS las rutas de escritura sin tener que acordarse de

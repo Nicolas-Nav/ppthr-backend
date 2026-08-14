@@ -46,5 +46,9 @@ export function normalizarRut(rut: string): string {
   const limpio = limpiarRut(rut);
   const cuerpo = limpio.slice(0, -1);
   const dv = limpio.slice(-1);
+  // El patrón del separador de miles lleva un cuantificador anidado, pero acá
+  // no hay ReDoS: `rutEsValido()` ya cortó arriba, así que `cuerpo` son 8
+  // dígitos como mucho.
+  // eslint-disable-next-line security/detect-unsafe-regex
   return `${cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${dv}`;
 }

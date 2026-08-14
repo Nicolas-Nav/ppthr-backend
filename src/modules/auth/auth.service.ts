@@ -7,8 +7,9 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
-import type { Usuario } from '@prisma/client';
+import type { AccionAuditoria, Usuario } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditoriaService } from '../../common/audit/auditoria.service';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { CorreosService } from '../correos/correos.service';
 import { LoginDto } from './dto/login.dto';
@@ -86,9 +87,33 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
     private readonly correosService: CorreosService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
-  async login(dto: LoginDto): Promise<Sesion | MfaPendiente> {
+  /**
+   * Deja rastro de un evento de sesión en `registro_auditoria` (H-09).
+   *
+   * Antes todo esto vivía solo en el log de texto de Nest: no era evidencia
+   * consultable, no tenía la misma retención y no se podía cruzar con el resto
+   * de accesos. La Ley 21.719 pide poder acreditar quién accedió a qué.
+   */
+  private rastro(
+    accion: AccionAuditoria,
+    usuarioId: number | null,
+    ip?: string,
+  ): void {
+    // Sin await: la auditoría no debe retrasar ni hacer fallar un login. El
+    // servicio ya traga y registra sus propios errores.
+    void this.auditoria.registrar({
+      usuarioId,
+      clienteSuiteId: null,
+      accion,
+      recurso: 'sesiones',
+      ip,
+    });
+  }
+
+  async login(dto: LoginDto, ip?: string): Promise<Sesion | MfaPendiente> {
     const usuario = await this.usuariosService.findByCorreo(dto.correo);
 
     // Se compara SIEMPRE, exista o no la cuenta y tenga o no contraseña: el
@@ -100,6 +125,9 @@ export class AuthService {
     );
 
     if (!usuario || !usuario.passwordHash || !passwordValido) {
+      // usuarioId puede ser null (correo inexistente): igual interesa la IP,
+      // que es lo que permite ver un patrón de fuerza bruta.
+      this.rastro('LOGIN_FALLIDO', usuario?.id ?? null, ip);
       throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
     }
 
@@ -109,9 +137,11 @@ export class AuthService {
     // no protege nada que no proteja ya el aislamiento por clienteSuiteId.
     if (usuario.rol === 'ADMIN') {
       await this.emitirCodigoMfa(usuario);
+      this.rastro('MFA_EMITIDO', usuario.id, ip);
       return { mfaRequerido: true };
     }
 
+    this.rastro('LOGIN_OK', usuario.id, ip);
     return this.crearSesion(usuario);
   }
 
@@ -157,7 +187,7 @@ export class AuthService {
    * Todos los fallos responden igual (401 con el mismo texto) para no revelar
    * si el correo existe, si hay un código pendiente o si venció.
    */
-  async verificarMfa(dto: VerificarMfaDto): Promise<Sesion> {
+  async verificarMfa(dto: VerificarMfaDto, ip?: string): Promise<Sesion> {
     const usuario = await this.usuariosService.findByCorreo(dto.correo);
 
     if (
@@ -168,6 +198,7 @@ export class AuthService {
       usuario.mfaCodigoExpira < new Date() ||
       usuario.mfaIntentos >= MAX_INTENTOS
     ) {
+      this.rastro('MFA_FALLIDO', usuario?.id ?? null, ip);
       throw new UnauthorizedException(CODIGO_INVALIDO);
     }
 
@@ -179,6 +210,7 @@ export class AuthService {
         where: { id: usuario.id },
         data: { mfaIntentos: { increment: 1 } },
       });
+      this.rastro('MFA_FALLIDO', usuario.id, ip);
       throw new UnauthorizedException(CODIGO_INVALIDO);
     }
 
@@ -188,6 +220,7 @@ export class AuthService {
       data: { mfaCodigoHash: null, mfaCodigoExpira: null, mfaIntentos: 0 },
     });
 
+    this.rastro('LOGIN_OK', usuario.id, ip);
     return this.crearSesion(usuario);
   }
 
@@ -243,7 +276,7 @@ export class AuthService {
    * contraseña. Es molesto una vez y cierra el robo; lo contrario deja al
    * atacante renovando su sesión indefinidamente.
    */
-  async refrescar(token: string | undefined): Promise<Sesion> {
+  async refrescar(token: string | undefined, ip?: string): Promise<Sesion> {
     if (!token) throw new UnauthorizedException();
 
     const guardado = await this.prisma.refreshToken.findUnique({
@@ -257,6 +290,10 @@ export class AuthService {
       this.logger.warn(
         `Refresh token reutilizado (usuario ${guardado.usuarioId}): se revocan todas sus sesiones.`,
       );
+      // La señal más importante del sistema: alguien tiene un refresh que ya se
+      // usó, o sea que se filtró. Va a la tabla de auditoría para poder alertar
+      // sobre ella, no solo al log de texto.
+      this.rastro('REFRESH_REUSADO', guardado.usuarioId, ip);
       await this.revocarTodas(guardado.usuarioId);
       throw new UnauthorizedException();
     }
@@ -279,12 +316,18 @@ export class AuthService {
   }
 
   /** Cierre de sesión: revoca el refresh concreto que traía el navegador. */
-  async cerrarSesion(token: string | undefined): Promise<void> {
+  async cerrarSesion(token: string | undefined, ip?: string): Promise<void> {
     if (!token) return;
-    await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: hashear(token), revocadoEn: null },
+    const guardado = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hashear(token) },
+      select: { id: true, usuarioId: true, revocadoEn: true },
+    });
+    if (!guardado || guardado.revocadoEn) return;
+    await this.prisma.refreshToken.update({
+      where: { id: guardado.id },
       data: { revocadoEn: new Date() },
     });
+    this.rastro('SESION_CERRADA', guardado.usuarioId, ip);
   }
 
   async revocarTodas(usuarioId: number): Promise<void> {

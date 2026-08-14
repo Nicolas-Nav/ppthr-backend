@@ -26,7 +26,10 @@ interface ModuloRaw {
   items: ItemRaw[];
 }
 
+// Son rangos dentro de una clase de caracteres, sin cuantificadores anidados;
+// y el seed corre offline sobre un JSON del repo, no sobre entrada de nadie.
 const EMOJI_RANGES =
+  // eslint-disable-next-line security/detect-unsafe-regex
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/gu;
 const VARIATION_SELECTOR = /\u{FE0F}/gu;
 

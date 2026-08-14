@@ -14,7 +14,9 @@ vm_machine_type = "e2-micro"
 # Solo si db_engine = "cloudsql":
 # db_tier      = "db-f1-micro"  # tier mínimo
 # db_disk_type = "PD_HDD"       # HDD (barato); "PD_SSD" si quieres más velocidad
-# db_pitr      = false          # true = recuperación punto-en-tiempo (más caro)
+# db_pitr      = true           # recuperación punto-en-tiempo. true en producción:
+#                               # sin esto solo hay backup diario, así que un
+#                               # borrado accidental cuesta hasta 24 h de datos.
 
 # Secretos de la app
 jwt_secret     = "GENERA-UN-SECRETO-LARGO"
