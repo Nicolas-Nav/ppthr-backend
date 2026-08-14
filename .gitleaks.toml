@@ -1,0 +1,17 @@
+# Configuración de gitleaks (job "secretos" de .github/workflows/seguridad.yml).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = """
+Plantillas de configuración. Sus valores son marcadores de posición
+("changeme", "PON-UNA-CLAVE-FUERTE", "sk-ant-...") que existen justamente para
+que nadie tenga que inventar el formato; los ficheros reales (.env,
+terraform.tfvars) están en .gitignore y nunca han estado en el historial
+(verificado). Sin esta lista, gitleaks falla el build por los ejemplos y el
+equipo aprende a ignorar el job, que es peor que no tenerlo.
+"""
+paths = [
+  '''\.env\.example$''',
+  '''terraform\.tfvars\.example$''',
+]
