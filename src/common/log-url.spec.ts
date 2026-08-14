@@ -1,20 +1,26 @@
 import { urlSegura } from './log-url';
 
 // F-01: los tokens de un solo uso viajaban en el path y terminaban en texto
-// plano en Cloud Logging. Este test existe para que no vuelvan.
+// plano en Cloud Logging. Con H-01 salieron de la URL, pero esto se mantiene
+// como red de seguridad: si mañana alguien vuelve a meter un token en una
+// ruta, se sigue redactando.
 describe('urlSegura', () => {
-  const TOKEN = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6';
+  const HEX = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6';
+  const UUID = '8a12ff2c-26f6-4f54-a282-116384839c7f';
 
   it.each([
-    [`/usuarios/reset/${TOKEN}`, '/reset/[REDACTADO]'],
-    [`/usuarios/activacion/${TOKEN}`, '/activacion/[REDACTADO]'],
-    [`/encuestas/${TOKEN}`, '/encuestas/[REDACTADO]'],
-    [`/encuestas/${TOKEN}/progreso`, '/encuestas/[REDACTADO]/progreso'],
-    [`/encuestas/${TOKEN}/informe-ejecutivo`, '/encuestas/[REDACTADO]'],
-  ])('redacta %s', (url, esperado) => {
+    [`/usuarios/reset/${HEX}`, HEX],
+    [`/usuarios/activacion/${HEX}`, HEX],
+    [`/encuestas/${UUID}`, UUID],
+    [`/encuestas/${UUID}/progreso`, UUID],
+    // Aunque la ruta sea nueva y nadie la haya previsto: se redacta por la
+    // FORMA del valor, no por la palabra que lo precede.
+    [`/una/ruta/inventada/${HEX}`, HEX],
+    [`/x?token=${HEX}`, HEX],
+  ])('redacta el token de %s', (url, token) => {
     const seguro = urlSegura(url);
-    expect(seguro).not.toContain(TOKEN);
-    expect(seguro).toContain(esperado);
+    expect(seguro).not.toContain(token);
+    expect(seguro).toContain('[REDACTADO]');
   });
 
   it('no toca las rutas sin credencial', () => {
@@ -25,9 +31,23 @@ describe('urlSegura', () => {
     );
   });
 
-  it('redacta aunque venga con query string', () => {
-    expect(urlSegura(`/encuestas/${TOKEN}?x=1`)).toBe(
-      '/encuestas/[REDACTADO]?x=1',
+  it('no mangla los nombres de ruta, que es lo que hacía la versión anterior', () => {
+    // Antes redactaba el segmento siguiente a "encuestas" fuera lo que fuera,
+    // así que escribía "/encuestas/[REDACTADO]/progreso" y el log dejaba de
+    // decir a qué ruta se había llamado.
+    expect(urlSegura('/encuestas/diagnostico/progreso')).toBe(
+      '/encuestas/diagnostico/progreso',
+    );
+    expect(urlSegura('/usuarios/reset')).toBe('/usuarios/reset');
+    expect(urlSegura('/usuarios/activacion')).toBe('/usuarios/activacion');
+    expect(urlSegura('/encuestas/diagnostico/informe-ejecutivo/estado')).toBe(
+      '/encuestas/diagnostico/informe-ejecutivo/estado',
+    );
+  });
+
+  it('conserva el resto de la query', () => {
+    expect(urlSegura(`/x?a=1&token=${HEX}&b=2`)).toBe(
+      '/x?a=1&token=[REDACTADO]&b=2',
     );
   });
 });
