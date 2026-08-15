@@ -84,6 +84,25 @@ describe('Clientes Suite (e2e)', () => {
     expect(body.correo).toBe('qa4@smoketest.cl');
   });
 
+  it('convertir NO deja al cliente sin sus resultados', async () => {
+    // Regresión del 15-08: al convertir se revocaba el token de continuación
+    // (H-05), pero la Suite muestra "Mi diagnóstico" reutilizando el dashboard
+    // público, que lee POR ESE TOKEN. A todo cliente de pago le aparecía
+    // "No pudimos cargar tus resultados" justo después de contratar.
+    //
+    // Este test no comprueba una columna: comprueba que el cliente puede
+    // seguir viendo lo suyo, que es lo que de verdad se rompió.
+    const diag = await prisma.diagnostico.findFirstOrThrow({
+      where: { empresaId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    await request(app.getHttpServer())
+      .get('/encuestas/diagnostico')
+      .set('X-Ppthr-Token', diag.tokenContinuacion)
+      .expect(200);
+  });
+
   it('rechaza crear sin token', async () => {
     await request(app.getHttpServer())
       .post('/clientes-suite')
