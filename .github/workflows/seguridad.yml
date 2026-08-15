@@ -19,8 +19,8 @@ jobs:
     name: Dependencias
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -38,7 +38,7 @@ jobs:
     name: Secretos
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Historial completo: lo que importa es si un secreto llegó a estar
           # commiteado alguna vez, no si está en el último commit.
@@ -59,8 +59,8 @@ jobs:
     name: Tipos y lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -95,8 +95,8 @@ jobs:
       ADMIN_EMAIL: ci@ppthr.cl
       FRONTEND_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -122,7 +122,7 @@ jobs:
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Semgrep OSS y no CodeQL: CodeQL exige GitHub Advanced Security en repos
       # privados, que este proyecto no tiene contratado.
       # `scan` y no `ci`: `semgrep ci` espera un token de la plataforma de
@@ -134,9 +134,12 @@ jobs:
     name: Vulnerabilidades de la imagen
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: docker build -t ppthr-backend:ci .
-      - uses: aquasecurity/trivy-action@master
+      # Fijado a SHA, no a @master: el dueño de una acción puede repuntar una
+      # rama o una etiqueta en silencio, y a trivy-action justamente le pasó.
+      # Sube de versión a mano, mirando qué cambió.
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: ppthr-backend:ci
           severity: CRITICAL,HIGH
@@ -152,8 +155,8 @@ jobs:
     name: Infraestructura como código
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: bridgecrewio/checkov-action@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: bridgecrewio/checkov-action@99bb2caf247dfd9f03cf984373bc6043d4e32ebf # v12.1347.0
         with:
           directory: infra/terraform
           framework: terraform
@@ -210,7 +213,7 @@ jobs:
     # Solo en el cron y a mano: comprueba lo que está DESPLEGADO, no el PR.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verificar cabeceras
         env:
           URL: ${{ vars.BACKEND_URL }}

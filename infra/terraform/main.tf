@@ -188,6 +188,16 @@ resource "google_sql_database_instance" "pg" {
       ipv4_enabled = var.db_ip_publica
       # Cifrado siempre. Hoy la app va por socket Unix y no lo necesita, pero
       # esto cubre al proxy de las migraciones y a cualquier cliente futuro.
+      #
+      # Semgrep marca esto y pide TRUSTED_CLIENT_CERTIFICATE_REQUIRED. Se deja
+      # así a conciencia, no por pereza: ese modo obliga a que TODO cliente
+      # presente un certificado propio, con su emisión, su reparto y su
+      # caducidad. Aquí el único cliente es Cloud Run por socket Unix, donde la
+      # identidad ya la da IAM —no una contraseña que se pueda robar—, así que
+      # el certificado no añadiría a quién se deja entrar; solo añadiría una
+      # forma de que la base deje de responder el día que caduque sin que nadie
+      # lo tuviera anotado. Revisar si algún día se conecta un cliente externo.
+      # nosemgrep: terraform.gcp.security.gcp-sql-database-instance-ssl-not-enforced.gcp-sql-database-instance-ssl-not-enforced
       ssl_mode = "ENCRYPTED_ONLY"
     }
   }
