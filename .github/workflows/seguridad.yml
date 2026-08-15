@@ -156,6 +156,46 @@ jobs:
           # de `ssl_mode` — que sí está puesto (ENCRYPTED_ONLY).
           skip_check: CKV_GCP_6
 
+  smoke:
+    name: Smoke post-despliegue
+    runs-on: ubuntu-latest
+    # Comprueba lo DESPLEGADO, así que solo en el cron o a mano tras un deploy.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Salud del backend
+        env:
+          URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "Falta la variable BACKEND_URL; se omite."; exit 0; fi
+          curl -fsS "$URL/health" | grep -q '"estado":"ok"'
+
+      - name: Las rutas privadas siguen cerradas
+        env:
+          URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$URL" ]; then exit 0; fi
+          # Un despliegue mal configurado (un guard que no se registró, una
+          # variable de entorno perdida) se ve acá y no cuando entra un cliente.
+          for ruta in /empresas /reportes/resumen /solicitudes/1; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$URL$ruta")
+            [ "$code" = "401" ] || { echo "FALLO: $ruta devolvió $code, se esperaba 401"; exit 1; }
+          done
+
+      - name: El login no revela si el correo existe
+        env:
+          URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$URL" ]; then exit 0; fi
+          cuerpo=$(curl -s -X POST "$URL/auth/login"             -H 'Content-Type: application/json'             -d '{"correo":"no-existe-smoke@ppthr.cl","password":"loquesea1"}')
+          echo "$cuerpo" | grep -q 'Correo o contraseña incorrectos'             || { echo "FALLO: el mensaje de login cambió: $cuerpo"; exit 1; }
+
+      - name: Las respuestas con datos personales no se cachean
+        env:
+          URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$URL" ]; then exit 0; fi
+          curl -sI "$URL/auth/session" | grep -qi 'cache-control: no-store'             || { echo "FALLO: falta Cache-Control: no-store"; exit 1; }
+
   cabeceras:
     name: Cabeceras de seguridad en producción
     runs-on: ubuntu-latest
