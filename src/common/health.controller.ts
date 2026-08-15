@@ -1,4 +1,9 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -16,15 +21,25 @@ import { PrismaService } from '../prisma/prisma.service';
 @SkipThrottle()
 @Controller('health')
 export class HealthController {
+  private readonly log = new Logger(HealthController.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
   async check() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-    } catch {
-      // Sin detalle: la ruta es pública y el motivo real ya queda en el log
-      // del filtro global.
+    } catch (err) {
+      // El motivo real se registra ACÁ. Antes se descartaba con un `catch {}`
+      // confiando en que "ya queda en el log del filtro global", y no era
+      // cierto: el filtro registra la excepción que se lanza —"Base de datos
+      // no disponible"—, no la que la causó. O sea que ante una caída de la
+      // base quedaba escrito que la base no estaba, y nada de por qué.
+      this.log.error(
+        `SELECT 1 falló: ${(err as Error).message}`,
+        (err as Error).stack,
+      );
+      // Hacia afuera sigue sin detalle: la ruta es pública.
       throw new ServiceUnavailableException('Base de datos no disponible');
     }
     return { estado: 'ok', hora: new Date().toISOString() };
