@@ -50,15 +50,24 @@ export class ClientesSuiteService {
       },
     });
 
-    // Los enlaces públicos de diagnóstico de esta empresa dejan de servir
-    // (H-05). Desde que hay cuenta, el acceso correcto es con sesión: el token
-    // de continuación no caducaba, así que sin esto un enlace de hace meses
-    // seguiría abriendo los datos de un cliente que ya paga, y cualquiera con
-    // ese correo reenviado podría además generar solicitudes a su nombre.
-    await this.prisma.diagnostico.updateMany({
-      where: { empresaId: empresa.id, tokenRevocadoEn: null },
-      data: { tokenRevocadoEn: new Date() },
-    });
+    // NO se revocan acá los tokens de diagnóstico, aunque H-05 lo proponía y
+    // se implementó así el 14-08. Se revirtió el 15-08 porque rompía a los
+    // clientes que ya pagan: la Suite muestra "Mi diagnóstico" reutilizando el
+    // dashboard público (MiDiagnostico.tsx pasa `tokenContinuacion` a
+    // DashboardResultados), o sea que el portal del cliente lee sus propios
+    // resultados POR EL TOKEN. Al revocarlo, a todo ClienteSuite le aparecía
+    // "No pudimos cargar tus resultados".
+    //
+    // La justificación original —"desde que hay cuenta, el acceso correcto es
+    // con sesión"— era correcta como principio pero falsa como hecho: no hay
+    // endpoints con sesión que devuelvan el detalle del diagnóstico.
+    //
+    // Sigue en pie lo que de verdad acotaba el riesgo: el token caduca a los
+    // 90 días (ver DIAS_VIGENCIA_TOKEN en encuestas.service.ts).
+    //
+    // Para cerrar H-05 del todo hace falta primero que la Suite lea sus
+    // resultados con sesión (GET con JwtAuthGuard que resuelva el diagnóstico
+    // desde el clienteSuiteId del usuario) y recién ahí revocar.
 
     // La invitación sale en el mismo paso: antes era un segundo botón y quedaba
     // gente convertida que nunca podía entrar porque nadie lo apretaba.
