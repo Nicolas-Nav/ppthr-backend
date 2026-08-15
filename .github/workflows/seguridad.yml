@@ -3,7 +3,11 @@ name: Seguridad
 on:
   pull_request:
   push:
-    branches: [main, Desarrollo]
+    # `master`, no `main`: en este repositorio la rama por defecto se llama
+    # master, así que el disparador apuntaba a una rama que no existe y todo
+    # lo que llegara ahí quedaba sin revisar. Se descubrió al empujar a master
+    # y ver que no corría ningún workflow.
+    branches: [master, Desarrollo]
   # Lunes 09:00 UTC: detecta CVEs nuevos aunque nadie haya subido código, y
   # hace saltar las excepciones de npm audit el día que caducan.
   schedule:
