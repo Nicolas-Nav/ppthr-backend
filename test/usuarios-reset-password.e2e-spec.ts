@@ -111,6 +111,10 @@ describe('Recuperar contraseña (e2e)', () => {
       .expect(400);
   });
 
+  // 40 s: este test hace el login de DOS pasos del MFA (la cuenta es ADMIN),
+  // varios bcrypt de coste 12 y una decena de idas y vueltas a la base remota.
+  // El tope por defecto del proyecto son 15 s y se quedaba corto por latencia,
+  // no por comportamiento.
   it('ve sus datos, define una contraseña nueva y la vieja deja de servir', async () => {
     // El token solo existe en el enlace del correo.
     const token = tokenDelCorreo();
@@ -169,5 +173,5 @@ describe('Recuperar contraseña (e2e)', () => {
       .get('/empresas')
       .set('Cookie', cookiePrevia)
       .expect(401);
-  });
+  }, 40000);
 });

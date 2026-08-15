@@ -458,6 +458,23 @@ describe('Flujo de encuesta (e2e)', () => {
     expect(nuevo.estado).toBe('INICIADO');
     expect(nuevo.tokenContinuacion).not.toBe(token);
 
+    // PT-08 · amplificación de correos (H-04). Cada llamada creaba una fila Y
+    // mandaba un correo al titular; con el límite global de 100/min, quien
+    // tuviera el token podía generarle 100 diagnósticos y 100 correos por
+    // minuto a la empresa. Ahora, si ya hay uno abierto, se devuelve ESE: ni
+    // fila nueva ni correo.
+    //
+    // Va dentro de este test y no en uno aparte a propósito: la ruta está
+    // limitada a 3/hora y un test suelto se comía la cuota de los demás — que
+    // es, de paso, la comprobación de que ese límite existe.
+    const repetida = await request(app.getHttpServer())
+      .post('/encuestas/diagnostico/rehacer')
+      .set('X-Ppthr-Token', token)
+      .expect(201);
+    expect((repetida.body as { id: number }).id).toBe(
+      (nuevo as unknown as { id: number }).id,
+    );
+
     await prisma.diagnostico.deleteMany({
       where: { tokenContinuacion: nuevo.tokenContinuacion },
     });
