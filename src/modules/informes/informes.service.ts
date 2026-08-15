@@ -83,51 +83,92 @@ export class InformesService {
     await tarea;
   }
 
+  /**
+   * Pide el informe a Claude y REINTENTA si la respuesta no es usable.
+   *
+   * Por qué existe: el 15-08-2026, en producción, Claude devolvió un JSON
+   * roto (`Expected ':' after property name`, con `stop_reason=end_turn`: no
+   * se cortó, salió mal). No había reintento, así que la generación en segundo
+   * plano murió ahí y el cliente pagó dos veces — 2,5 minutos mirando la
+   * pantalla de "finalizando" hasta que el sondeo se rindió, y otros 65
+   * segundos cuando apretó "descargar" y el informe se generó en el momento.
+   *
+   * `ClaudeService` ya reintenta los fallos de RED y de sobrecarga. Esto cubre
+   * el otro caso: la llamada fue bien pero el contenido no sirve. Como la
+   * generación es estocástica, repetirla suele bastar; sale gratis salvo
+   * cuando de verdad hace falta.
+   */
+  private async pedirContenidoAClaude(
+    tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
+    contexto: Record<string, unknown>,
+    diagnosticoId: number,
+  ): Promise<Prisma.InputJsonValue> {
+    const INTENTOS = 3;
+    let ultimoMotivo = '';
+
+    for (let intento = 1; intento <= INTENTOS; intento++) {
+      const respuesta = await this.claudeService.generarInforme(tipo, contexto);
+
+      let crudo: Prisma.InputJsonValue;
+      try {
+        const texto = this.claudeService.extraerTexto(respuesta);
+        crudo =
+          this.claudeService.parsearJsonInforme<Prisma.InputJsonValue>(texto);
+      } catch (error) {
+        // Se registra la causa real (ej. stop_reason "max_tokens" = se cortó a
+        // mitad de una string) para no tener que reproducirlo a ciegas.
+        ultimoMotivo = `no es JSON válido (stop_reason=${respuesta.stop_reason}, ${error instanceof Error ? error.message : String(error)})`;
+        this.logger.warn(
+          `Informe ${tipo} del diagnóstico ${diagnosticoId}, intento ${intento}/${INTENTOS}: ${ultimoMotivo}`,
+        );
+        continue;
+      }
+
+      // Que sea JSON válido no basta: tiene que tener la FORMA que el
+      // renderizador consume (H-15). Sin esto, un cambio de estructura pasaba
+      // sin ruido, se guardaba y reventaba al descargar, con el cliente
+      // delante. Es además el control final ante una inyección de prompt: lo
+      // que se guarda queda reducido a los campos declarados.
+      const validacion = ESQUEMA_POR_TIPO[tipo].safeParse(crudo);
+      if (validacion.success) {
+        if (intento > 1) {
+          this.logger.log(
+            `Informe ${tipo} del diagnóstico ${diagnosticoId}: correcto en el intento ${intento}.`,
+          );
+        }
+        return validacion.data;
+      }
+
+      ultimoMotivo =
+        'no tiene la forma esperada — ' +
+        validacion.error.issues
+          .slice(0, 5)
+          .map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`)
+          .join(' · ');
+      this.logger.warn(
+        `Informe ${tipo} del diagnóstico ${diagnosticoId}, intento ${intento}/${INTENTOS}: ${ultimoMotivo}`,
+      );
+    }
+
+    this.logger.error(
+      `Informe ${tipo} del diagnóstico ${diagnosticoId}: agotados ${INTENTOS} intentos. Último motivo: ${ultimoMotivo}`,
+    );
+    throw new InternalServerErrorException(
+      'No pudimos generar el informe. Inténtalo de nuevo en unos minutos.',
+    );
+  }
+
   async generar(
     diagnosticoId: number,
     tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT',
   ) {
     const contexto = await this.construirResumenDiagnostico(diagnosticoId);
 
-    const respuesta = await this.claudeService.generarInforme(tipo, contexto);
-
-    // Claude devuelve el JSON como texto; se parsea antes de guardarlo
-    // (contenidoJson es el reporte ya estructurado, no el envoltorio crudo de la API).
-    let contenidoJson: Prisma.InputJsonValue;
-    try {
-      const texto = this.claudeService.extraerTexto(respuesta);
-      contenidoJson =
-        this.claudeService.parsearJsonInforme<Prisma.InputJsonValue>(texto);
-    } catch (error) {
-      // Deja rastro de la causa real (ej. stop_reason "max_tokens" = se cortó
-      // a mitad de una string) para no tener que reproducirlo a ciegas.
-      this.logger.warn(
-        `Informe ${tipo} del diagnóstico ${diagnosticoId}: la respuesta de Claude no es JSON válido (stop_reason=${respuesta.stop_reason}, error=${error instanceof Error ? error.message : error})`,
-      );
-      throw new InternalServerErrorException(
-        'La respuesta de Claude no es JSON válido',
-      );
-    }
-
-    // Que sea JSON válido no basta: tiene que tener la FORMA que el
-    // renderizador consume (H-15). Sin esto, un cambio de estructura pasaba sin
-    // ruido, se guardaba en la base y reventaba mucho después, al descargar —
-    // con el cliente delante. Y es además el control final ante una inyección
-    // de prompt: lo que se guarda queda reducido a los campos declarados.
-    const validacion = ESQUEMA_POR_TIPO[tipo].safeParse(contenidoJson);
-    if (!validacion.success) {
-      const detalle = validacion.error.issues
-        .slice(0, 5)
-        .map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`)
-        .join(' · ');
-      this.logger.warn(
-        `Informe ${tipo} del diagnóstico ${diagnosticoId}: la respuesta de Claude no tiene la forma esperada — ${detalle}`,
-      );
-      throw new InternalServerErrorException(
-        'La respuesta de Claude no tiene la forma esperada',
-      );
-    }
-    contenidoJson = validacion.data;
+    const contenidoJson = await this.pedirContenidoAClaude(
+      tipo,
+      contexto,
+      diagnosticoId,
+    );
 
     // Generar es la entrega completa: el informe nace ACTIVADO (visible en el
     // portal del cliente) y sale por correo en el mismo paso. Antes había un

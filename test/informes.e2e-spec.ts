@@ -174,10 +174,24 @@ describe('Informes (e2e)', () => {
     },
   };
 
+  // `fallosPendientes` deja que un test haga fallar las primeras respuestas
+  // para comprobar el reintento (ver el test del final).
+  let fallosPendientes = 0;
   const claudeMock = {
-    generarInforme: jest.fn((tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT') => ({
-      content: [{ type: 'text', text: JSON.stringify(contenidoPorTipo[tipo]) }],
-    })),
+    generarInforme: jest.fn((tipo: 'EJECUTIVO' | 'HOJA_RUTA' | 'GANTT') => {
+      if (fallosPendientes > 0) {
+        fallosPendientes--;
+        // JSON roto, igual que el que devolvió Claude en producción el 15-08.
+        return {
+          content: [{ type: 'text', text: '{"laEmpresa" "sin dos puntos"}' }],
+        };
+      }
+      return {
+        content: [
+          { type: 'text', text: JSON.stringify(contenidoPorTipo[tipo]) },
+        ],
+      };
+    }),
     extraerTexto: (respuesta: { content: { type: string; text: string }[] }) =>
       respuesta.content.find((b) => b.type === 'text')?.text ?? '',
     parsearJsonInforme: (texto: string) => JSON.parse(texto) as unknown,
@@ -376,4 +390,29 @@ describe('Informes (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(404);
   });
+
+  it('reintenta si Claude devuelve un JSON roto, en vez de rendirse', async () => {
+    // Pasó en producción: Claude devolvió JSON inválido con stop_reason
+    // end_turn (no se cortó, salió mal). Sin reintento, la generación en
+    // segundo plano moría y el cliente esperaba 2,5 min en "finalizando" y
+    // otros 65 s al descargar, porque el informe se generaba recién ahí.
+    fallosPendientes = 2;
+    claudeMock.generarInforme.mockClear();
+
+    const diag = await prisma.diagnostico.findFirstOrThrow({
+      where: { empresaId },
+      orderBy: { createdAt: 'desc' },
+    });
+    await prisma.informeGenerado.deleteMany({
+      where: { diagnosticoId: diag.id, tipo: 'EJECUTIVO' },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/informes/diagnostico/${diag.id}/EJECUTIVO`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(201);
+
+    // Dos respuestas rotas y la tercera buena: tres llamadas.
+    expect(claudeMock.generarInforme).toHaveBeenCalledTimes(3);
+  }, 30000);
 });
