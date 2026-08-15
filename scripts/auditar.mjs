@@ -60,6 +60,17 @@ for (const [paquete, v] of Object.entries(reporte.vulnerabilities ?? {})) {
 const bloqueantes = [];
 const perdonados = [];
 const caducadas = [];
+const porCaducar = [];
+
+// Aviso anticipado (H-11). El informe pedía "poner un recordatorio" para
+// revisarlas antes de que venzan; un recordatorio en la cabeza de alguien no
+// es un control. Esto lo dice el propio CI, cada lunes con el cron, desde 30
+// días antes: da tiempo a decidir si se renueva o se cambia la dependencia,
+// en vez de encontrarse el build en rojo el día del vencimiento.
+const DIAS_AVISO = 30;
+const limiteAviso = new Date(Date.now() + DIAS_AVISO * 86400000)
+  .toISOString()
+  .slice(0, 10);
 
 for (const [id, h] of hallazgos) {
   const exc = excepciones[id];
@@ -68,7 +79,10 @@ for (const [id, h] of hallazgos) {
     continue;
   }
   if (exc.caduca < hoy) caducadas.push({ id, ...h, caduca: exc.caduca });
-  else perdonados.push({ id, ...h, caduca: exc.caduca });
+  else {
+    perdonados.push({ id, ...h, caduca: exc.caduca });
+    if (exc.caduca <= limiteAviso) porCaducar.push({ id, ...h, caduca: exc.caduca });
+  }
 }
 
 // Una excepción que ya no corresponde a ninguna vulnerabilidad real es basura:
@@ -84,6 +98,19 @@ if (perdonados.length) {
 if (obsoletas.length) {
   console.log(
     `\nExcepciones que ya no aplican y hay que borrar: ${obsoletas.join(', ')}`,
+  );
+}
+if (porCaducar.length) {
+  console.log(
+    `
+AVISO: ${porCaducar.length} excepción(es) caducan en menos de ${DIAS_AVISO} días:`,
+  );
+  porCaducar.forEach((h) => console.log(`${linea(h)} — caduca ${h.caduca}`));
+  console.log(
+    '  Hay que decidir antes de esa fecha: renovar con justificación nueva,',
+  );
+  console.log(
+    '  o cambiar la dependencia. Ver docs/audit-excepciones.md.',
   );
 }
 if (caducadas.length) {
