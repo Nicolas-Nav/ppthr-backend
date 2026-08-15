@@ -9,7 +9,19 @@
  */
 const url = process.env.DATABASE_URL;
 if (url && !url.includes('connection_limit')) {
-  process.env.DATABASE_URL = `${url}${url.includes('?') ? '&' : '?'}connection_limit=3`;
+  // El 3 es la ración de Aiven, no una verdad universal: es una base remota y
+  // compartida con pocos slots. En CI la base es un contenedor al lado, con
+  // sus 100 conexiones para ella sola, y ese mismo 3 se volvía el problema en
+  // vez de la solución: el test de /health manda 20 peticiones a la vez, con
+  // 3 conexiones las otras 17 hacen cola y se comen el `pool_timeout`, que
+  // sale por pantalla como "Base de datos no disponible" — un fallo de la
+  // base que en realidad era el tope que le pusimos nosotros.
+  const local = /localhost|127\.0\.0\.1/.test(url);
+  const limite = local ? 20 : 3;
+  const sep = url.includes('?') ? '&' : '?';
+  // pool_timeout explícito: si alguna vez vuelve a haber cola, que el error
+  // diga que hubo cola y no que la base se cayó.
+  process.env.DATABASE_URL = `${url}${sep}connection_limit=${limite}&pool_timeout=20`;
 }
 
 /**

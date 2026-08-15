@@ -1,0 +1,18 @@
+# Hallazgos de gitleaks revisados uno a uno y descartados (15-08-2026).
+#
+# Los cuatro son cadenas hexadecimales de PRUEBA que la regla genérica
+# confunde con claves de API. Se comprobó qué son antes de silenciarlas:
+#
+#   - test/usuarios-reset-password.e2e-spec.ts: tokens de reset inventados
+#     para el test; nunca existieron en ninguna cuenta.
+#   - src/common/log-url.spec.ts: la constante HEX que el propio test usa
+#     para comprobar que el redactor tapa un token.
+#   - README.md: un valor de ejemplo en la documentación.
+#
+# Se silencian por HUELLA concreta y no por carpeta a propósito: si mañana
+# alguien commitea una credencial de verdad en un test, el CI la encuentra.
+
+67d6591eb6d892699d23ebb54b9ed1189216dc7f:test/usuarios-reset-password.e2e-spec.ts:generic-api-key:97
+6fb236d2e2658f1bcdc643c4ec7c8d3954022a96:src/common/log-url.spec.ts:generic-api-key:6
+69e5646bcfc97858e172d8c65a273933c586288f:test/usuarios-reset-password.e2e-spec.ts:generic-api-key:85
+a3f386425d57887264a63fe6e33098281e69cb99:README.md:generic-api-key:5

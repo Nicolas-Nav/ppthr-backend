@@ -445,6 +445,16 @@ describe('Flujo de encuesta (e2e)', () => {
   // El botón "Rehacer diagnóstico" de Resultados sigue siendo público, pero
   // autorizado por el token de un diagnóstico previo de la misma empresa.
   it('rehacer crea otro diagnóstico para la misma empresa usando el token', async () => {
+    // Se cierra el diagnóstico a mano en vez de confiar en que el test de
+    // "finalizar" lo dejó cerrado. Es lo que hacía fallar esto en CI: allí la
+    // base arranca vacía y si ese test se cae —o simplemente cambia de orden—
+    // el diagnóstico sigue INICIADO, la guarda de PT-08 devuelve ESE mismo, y
+    // el test acusaba de roto un comportamiento que es justo el deseado.
+    await prisma.diagnostico.update({
+      where: { tokenContinuacion: token },
+      data: { estado: 'COMPLETADO' },
+    });
+
     const res = await request(app.getHttpServer())
       .post('/encuestas/diagnostico/rehacer')
       .set('X-Ppthr-Token', token)
