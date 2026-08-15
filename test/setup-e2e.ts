@@ -1,3 +1,5 @@
+import { globalAgent } from 'http';
+
 /**
  * Tope de conexiones para los e2e.
  *
@@ -23,6 +25,29 @@ if (url && !url.includes('connection_limit')) {
   // diga que hubo cola y no que la base se cayó.
   process.env.DATABASE_URL = `${url}${sep}connection_limit=${limite}&pool_timeout=20`;
 }
+
+/**
+ * Sin keep-alive en el cliente de los tests.
+ *
+ * Desde Node 19 el agente HTTP global reutiliza sockets y los suelta a los
+ * 5000 ms; el servidor de Node los cierra exactamente a los 5000 ms también.
+ * Con ese empate, cualquier test que pause más de 5 s entre peticiones —los
+ * que esperan el informe, los que recorren las 9 dimensiones, las tandas de
+ * /health— reutiliza un socket que el servidor acaba de cerrar y recibe un
+ * `read ECONNRESET`. Sale como si la aplicación hubiera fallado y no falló
+ * nada: es la carrera entre dos relojes iguales.
+ *
+ * En CI se veía y en local no porque depende de los milisegundos: cambia con
+ * lo que tarde la base en responder.
+ *
+ * Se apaga solo en los tests. En producción el keep-alive sí interesa —ahorra
+ * el saludo TLS en cada petición— y quien reintenta ahí es el navegador.
+ */
+// El tipo `Agent` de @types/node no declara `keepAlive` —vive en las opciones
+// del constructor—, pero la propiedad existe y Node la consulta en cada
+// petición. Comprobado antes de escribir esto: tras mutarla, el servidor
+// recibe `Connection: close`.
+(globalAgent as unknown as { keepAlive: boolean }).keepAlive = false;
 
 /**
  * Sin servidor de correo en los tests.

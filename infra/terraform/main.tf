@@ -197,7 +197,7 @@ resource "google_sql_database_instance" "pg" {
       # el certificado no añadiría a quién se deja entrar; solo añadiría una
       # forma de que la base deje de responder el día que caduque sin que nadie
       # lo tuviera anotado. Revisar si algún día se conecta un cliente externo.
-      # nosemgrep: terraform.gcp.security.gcp-sql-database-instance-ssl-not-enforced.gcp-sql-database-instance-ssl-not-enforced
+      # nosemgrep: terraform.gcp.security.gcp-sql-database-ssl-insecure-value-postgres-mysql.gcp-sql-database-ssl-insecure-value-postgres-mysql
       ssl_mode = "ENCRYPTED_ONLY"
     }
   }
