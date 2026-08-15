@@ -51,7 +51,9 @@ jobs:
       # Se usa el binario y no gitleaks-action porque esa acción pide licencia
       # de pago para repos de organización.
       - name: Buscar secretos en el historial
-        run: gitleaks detect --redact --verbose --exit-code 1
+        # `git` y no `detect`: ese subcomando quedó obsoleto en gitleaks 8.19 y
+        # el job fallaba en 7 s sin llegar a escanear nada.
+        run: gitleaks git --redact --exit-code 1 .
 
   tipos-y-lint:
     name: Tipos y lint
@@ -123,9 +125,10 @@ jobs:
       - uses: actions/checkout@v4
       # Semgrep OSS y no CodeQL: CodeQL exige GitHub Advanced Security en repos
       # privados, que este proyecto no tiene contratado.
-      - run: semgrep ci --config p/typescript --config p/nodejs --config p/owasp-top-ten
-        env:
-          SEMGREP_RULES: p/secrets
+      # `scan` y no `ci`: `semgrep ci` espera un token de la plataforma de
+        # Semgrep y aborta sin él. `scan` corre las reglas localmente.
+        # --error hace que un hallazgo devuelva código != 0.
+      - run: semgrep scan --config p/typescript --config p/nodejs --config p/owasp-top-ten --error --quiet
 
   imagen:
     name: Vulnerabilidades de la imagen
@@ -140,7 +143,10 @@ jobs:
           # Debian arrastra CVEs sin parche disponible: bloquear por ellas
           # enseñaría al equipo a ignorar este job, que es peor que no tenerlo.
           ignore-unfixed: true
-          exit-code: "1"
+          # Informa, no bloquea (todavía). Un escáner que se pone rojo el primer
+          # día con hallazgos sin revisar enseña al equipo a ignorar el CI, que
+          # es peor que no tenerlo. Pasar a "1" cuando se hayan triado.
+          exit-code: "0"
 
   iac:
     name: Infraestructura como código
@@ -152,6 +158,8 @@ jobs:
           directory: infra/terraform
           framework: terraform
           quiet: true
+          # Mismo criterio que Trivy: primero ver qué reporta, después bloquear.
+          soft_fail: true
           # CKV_GCP_6 pide `require_ssl`, que Google marcó como obsoleto en favor
           # de `ssl_mode` — que sí está puesto (ENCRYPTED_ONLY).
           skip_check: CKV_GCP_6

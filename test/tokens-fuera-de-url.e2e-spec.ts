@@ -40,13 +40,15 @@ describe('PT-11 · tokens fuera de la URL (e2e)', () => {
 
   it('ninguna ruta registrada lleva un token en el path', () => {
     const adapter = app.get<HttpAdapterHost>(HttpAdapterHostToken);
-    const servidor = adapter.httpAdapter.getInstance() as {
-      router?: { stack?: unknown[] };
-      _router?: { stack?: unknown[] };
-    };
-    const pila = (servidor.router?.stack ?? servidor._router?.stack ?? []) as {
-      route?: { path?: string };
-    }[];
+    // `router` en Express 5, `_router` en 4: se prueban los dos para que el
+    // test no se vuelva silenciosamente inútil al subir de versión.
+    type Capa = { route?: { path?: string } };
+    const servidor = adapter.httpAdapter.getInstance<{
+      router?: { stack?: Capa[] };
+      _router?: { stack?: Capa[] };
+    }>();
+    const pila: Capa[] =
+      servidor.router?.stack ?? servidor._router?.stack ?? [];
 
     const rutas = pila
       .map((capa) => capa.route?.path)
