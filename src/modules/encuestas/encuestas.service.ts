@@ -154,10 +154,68 @@ export class EncuestasService {
 
   // Trae el diagnóstico completo (estado, empresa, puntajes) — lo usa el
   // frontend para decidir si mostrar "seguir encuesta" o "ver resultados".
+  /**
+   * El diagnóstico del cliente que tiene la sesión abierta (H-05).
+   *
+   * Existe porque la Suite mostraba "Mi diagnóstico" reutilizando el dashboard
+   * público, o sea leyendo POR EL TOKEN. Eso hacía imposible revocar el enlace
+   * al convertir en ClienteSuite sin dejar al cliente sin sus resultados —
+   * pasó en producción el 15-08.
+   *
+   * Con esto el acceso del cliente no depende del enlace público: se resuelve
+   * desde su propio `clienteSuiteId`, así que el token puede revocarse sin
+   * tocarle nada.
+   */
+  private async diagnosticoDeLaSesion(user: JwtPayload) {
+    if (!user.clienteSuiteId) {
+      throw new ForbiddenException(
+        'La cuenta no está asociada a una empresa cliente.',
+      );
+    }
+    const clienteSuite = await this.prisma.clienteSuite.findUnique({
+      where: { id: user.clienteSuiteId },
+      select: { empresaId: true },
+    });
+    if (!clienteSuite) throw new NotFoundException('Cliente no encontrado');
+
+    // El más reciente que esté COMPLETADO: es el que la Suite muestra.
+    const diagnostico = await this.prisma.diagnostico.findFirst({
+      where: { empresaId: clienteSuite.empresaId, estado: 'COMPLETADO' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    if (!diagnostico) {
+      throw new NotFoundException('Todavía no hay un diagnóstico completado');
+    }
+    return diagnostico.id;
+  }
+
+  /** Igual que obtenerDiagnostico, pero autorizado por la sesión (H-05). */
+  async obtenerDiagnosticoDeLaSesion(user: JwtPayload) {
+    return this.obtenerDiagnosticoPorId(await this.diagnosticoDeLaSesion(user));
+  }
+
+  /** Igual que obtenerProgreso, pero autorizado por la sesión (H-05). */
+  async obtenerProgresoDeLaSesion(user: JwtPayload) {
+    return this.obtenerProgresoPorId(await this.diagnosticoDeLaSesion(user));
+  }
+
   async obtenerDiagnostico(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
+    return this.obtenerDiagnosticoPorId(diagnostico.id);
+  }
+
+  /**
+   * Los datos del diagnóstico, SIN comprobar el token.
+   *
+   * Separado a propósito: quien llega con sesión ya demostró que la empresa es
+   * suya, así que su acceso no puede depender de que el enlace público siga
+   * vigente. Cuando ambas rutas compartían la validación del token, revocarlo
+   * bloqueaba también al cliente — que es el error que se cometió el 15-08.
+   */
+  private async obtenerDiagnosticoPorId(id: number) {
     return this.prisma.diagnostico.findUnique({
-      where: { id: diagnostico.id },
+      where: { id },
       include: {
         // select explícito y no `empresa: true`: la página pública de
         // resultados solo necesita identificar a la empresa. Con la relación
@@ -320,6 +378,12 @@ export class EncuestasService {
   // un gate no cuentan en los totales ni se muestran.
   async obtenerProgreso(token: string) {
     const diagnostico = await this.getDiagnosticoPorToken(token);
+    return this.obtenerProgresoPorId(diagnostico.id);
+  }
+
+  /** Igual, sin comprobar el token: ver obtenerDiagnosticoPorId. */
+  private async obtenerProgresoPorId(diagnosticoId: number) {
+    const diagnostico = { id: diagnosticoId };
 
     const [preguntas, respuestas] = await Promise.all([
       this.preguntasService.findAll(),

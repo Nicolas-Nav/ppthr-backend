@@ -58,6 +58,23 @@ export class EncuestasController {
   // esto, una encuesta larga se cortaría a mitad con 429.
   // Holgado pero acotado: sin límite, esta ruta y /progreso eran DoS gratis
   // (F-05). Una encuesta real hace ~194 POST seguidos, de ahí los 300.
+  // ── Acceso del cliente con sesión (H-05) ─────────────────────────────────
+  // La Suite lee sus resultados por acá, no por el token público. Así el
+  // enlace del correo se puede revocar sin dejar al cliente sin sus datos, que
+  // es justo lo que se rompió en producción el 15-08.
+  @UseGuards(JwtAuthGuard)
+  @Auditoria('LEER', 'diagnosticos')
+  @Get('mio')
+  obtenerMio(@CurrentUser() user: JwtPayload) {
+    return this.encuestasService.obtenerDiagnosticoDeLaSesion(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('mio/progreso')
+  progresoMio(@CurrentUser() user: JwtPayload) {
+    return this.encuestasService.obtenerProgresoDeLaSesion(user);
+  }
+
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Auditoria('LEER', 'diagnosticos')
   @Get('diagnostico')

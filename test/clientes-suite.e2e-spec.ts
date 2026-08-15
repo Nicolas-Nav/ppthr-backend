@@ -84,23 +84,48 @@ describe('Clientes Suite (e2e)', () => {
     expect(body.correo).toBe('qa4@smoketest.cl');
   });
 
-  it('convertir NO deja al cliente sin sus resultados', async () => {
-    // Regresión del 15-08: al convertir se revocaba el token de continuación
-    // (H-05), pero la Suite muestra "Mi diagnóstico" reutilizando el dashboard
-    // público, que lee POR ESE TOKEN. A todo cliente de pago le aparecía
-    // "No pudimos cargar tus resultados" justo después de contratar.
-    //
-    // Este test no comprueba una columna: comprueba que el cliente puede
-    // seguir viendo lo suyo, que es lo que de verdad se rompió.
+  it('convertir revoca el enlace público pero el cliente sigue viendo lo suyo', async () => {
+    // Las dos mitades de H-05, juntas a propósito. El 15-08 se revocó el token
+    // sin que existiera acceso con sesión y todo ClienteSuite quedó con
+    // "No pudimos cargar tus resultados". El test comprueba lo que le importa
+    // al cliente —que ve sus datos— y no que una columna valga algo: un test
+    // sobre la columna habría pasado en verde con el producto roto.
     const diag = await prisma.diagnostico.findFirstOrThrow({
       where: { empresaId },
       orderBy: { createdAt: 'desc' },
     });
+    await prisma.diagnostico.update({
+      where: { id: diag.id },
+      data: { estado: 'COMPLETADO' },
+    });
 
+    // 1. El enlace del correo ya no sirve: es lo que persigue H-05.
     await request(app.getHttpServer())
       .get('/encuestas/diagnostico')
       .set('X-Ppthr-Token', diag.tokenContinuacion)
+      .expect(404);
+
+    // 2. Pero el cliente, con su sesión, sí ve su diagnóstico.
+    const clienteToken = await crearUsuarioYLoguear(
+      app,
+      'cliente-cs-smoke@ppthr.cl',
+      'EMPRESA',
+      clienteSuiteId,
+    );
+    const mio = await request(app.getHttpServer())
+      .get('/encuestas/mio')
+      .set('Authorization', `Bearer ${clienteToken}`)
       .expect(200);
+    expect((mio.body as { id: number }).id).toBe(diag.id);
+
+    await request(app.getHttpServer())
+      .get('/encuestas/mio/progreso')
+      .set('Authorization', `Bearer ${clienteToken}`)
+      .expect(200);
+
+    await prisma.usuario.deleteMany({
+      where: { correo: 'cliente-cs-smoke@ppthr.cl' },
+    });
   });
 
   it('rechaza crear sin token', async () => {
