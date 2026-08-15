@@ -1,4 +1,49 @@
 import { globalAgent } from 'http';
+import { Socket } from 'net';
+
+/**
+ * DIAGNÓSTICO TEMPORAL — quitar cuando el ECONNRESET de CI esté resuelto.
+ *
+ * En CI cuatro tests fallan con `read ECONNRESET` y jest solo imprime ese
+ * texto: no dice qué conexión se cortó. Puede ser el servidor de la propia
+ * app, Postgres, o el SMTP falso del puerto 1, y cada una lleva a un arreglo
+ * distinto. Aquí se anota el destino y el syscall para no seguir adivinando.
+ *
+ * No reproduce en Windows: con la misma base en Docker y el mismo comando,
+ * las 16 suites pasan. Por eso el dato tiene que salir del propio CI.
+ *
+ * El listener solo observa: no consume el error, que sigue llegando al test.
+ */
+/* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-return --
+   Envolver un método del prototipo de Node exige justo lo que estas reglas
+   prohíben: guardar el método suelto y devolver lo que devuelva. `connect`
+   tiene cuatro sobrecargas, así que los argumentos se pasan tal cual sin
+   mirarlos. Es andamiaje de diagnóstico y sale junto con este bloque. */
+const conectar = Socket.prototype.connect;
+Socket.prototype.connect = function (this: Socket, ...args: never[]) {
+  // El destino se anota AL CONECTAR: cuando el error llega, el socket ya está
+  // destruido y `remoteAddress` viene vacío — que es justo el dato que hace
+  // falta para saber a quién se estaba hablando.
+  // Node normaliza antes de llegar acá: `args[0]` puede ser el array
+  // `[opciones, callback]` en vez de las opciones. Comprobado, no supuesto.
+  const crudo: unknown = args[0];
+  const primero: unknown = Array.isArray(crudo) ? crudo[0] : crudo;
+  let destino = '?';
+  if (typeof primero === 'object' && primero !== null) {
+    const o = primero as { host?: string; port?: number; path?: string };
+    destino = o.path ?? `${o.host ?? 'localhost'}:${o.port ?? '?'}`;
+  } else if (typeof primero === 'number') {
+    destino = `${typeof args[1] === 'string' ? args[1] : 'localhost'}:${primero}`;
+  }
+
+  this.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(
+      `[socket] ${err.syscall ?? '?'} ${err.code ?? '?'} hacia ${destino}`,
+    );
+  });
+  return conectar.apply(this, args);
+};
+/* eslint-enable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-return */
 
 /**
  * Tope de conexiones para los e2e.
