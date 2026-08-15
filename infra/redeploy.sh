@@ -55,14 +55,23 @@ else
 
   CONN="$(cd terraform && terraform output -raw sql_connection_name)"
   LOG_PROXY="$(mktemp)"
-  # --private-ip es obligatorio desde que la instancia dejó de tener IP pública
-  # (H-06, ipv4_enabled = false). Sin esto el proxy intenta la IP pública, no la
-  # encuentra y las migraciones no llegan a correr.
-  #
-  # Requiere que la máquina que ejecuta este script alcance la VPC. Si no
-  # (por ejemplo desde un portátil fuera de la red), las opciones son un túnel
-  # IAP o reactivar la IP pública SOLO durante la ventana de migración.
-  "$PROXY" "$CONN" --private-ip --port "$PUERTO_PROXY" > "$LOG_PROXY" 2>&1 &
+  # El flag sigue a la configuración real de la instancia, no al revés: si
+  # db_ip_publica = false hay que ir por IP privada, y si es true por la
+  # pública. Fijar --private-ip a secas rompía el despliegue desde cualquier
+  # máquina fuera de la VPC —un portátil, por ejemplo— y lo hacía DESPUÉS del
+  # terraform apply, o sea con la infra ya cambiada y las migraciones sin
+  # aplicar. Se detectó revisando el plan antes de desplegar.
+  IP_PUBLICA="$(valor_tfvar db_ip_publica 'false')"
+  if [ "$IP_PUBLICA" = "true" ]; then
+    FLAG_PROXY=""
+    echo "  (Cloud SQL con IP pública: el proxy va por ahí)"
+  else
+    FLAG_PROXY="--private-ip"
+    echo "  (Cloud SQL sin IP pública: el proxy va por IP privada — hace falta"
+    echo "   estar dentro de la VPC, p. ej. Cloud Shell)"
+  fi
+  # shellcheck disable=SC2086 -- FLAG_PROXY es una bandera o vacío, a propósito.
+  "$PROXY" "$CONN" $FLAG_PROXY --port "$PUERTO_PROXY" > "$LOG_PROXY" 2>&1 &
   PROXY_PID=$!
   # Pase lo que pase (error o Ctrl+C), el proxy se cierra.
   trap 'kill "$PROXY_PID" 2>/dev/null || true; rm -f "$LOG_PROXY"' EXIT
