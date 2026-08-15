@@ -73,7 +73,19 @@ variable "db_ip_publica" {
   # Para migrar desde fuera: poner true, `terraform apply`, migrar y devolverlo
   # a false. Es más trabajo que dejarla encendida, y esa es la idea: encendida
   # "por si acaso" se queda encendida para siempre.
-  description = "IP pública en Cloud SQL. false = solo IP privada (recomendado)."
+  #
+  # ⚠️ 15-08-2026: ponerlo en false NO funciona hoy. Google responde:
+  #   "At least one of Public IP or Private IP or PSC connectivity must be
+  #    enabled."
+  # La instancia solo tiene IP pública: no hay IP privada ni PSC. Para quitarla
+  # hay que crear antes una VPC con private services access y su peering — y la
+  # rama de Terraform que crea VPC solo existe para db_engine = "vm".
+  #
+  # Exposición real mientras tanto: ninguna. La instancia no tiene
+  # authorized_networks, así que Cloud SQL rechaza toda conexión desde internet,
+  # y ssl_mode = ENCRYPTED_ONLY ya está aplicado. Conviene hacer la VPC junto
+  # con el Load Balancer (H-16), que necesita red igualmente.
+  description = "IP pública en Cloud SQL. false exige tener IP privada o PSC."
   type        = bool
   default     = false
 }

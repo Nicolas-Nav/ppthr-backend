@@ -31,3 +31,25 @@ personal. Requiere un `UPDATE ... SET ip = NULL` en vez de un `DELETE`.
 
 Cambiar el plazo es cambiar la constante; **el borrado no tiene vuelta atrás**, así
 que conviene decidirlo antes del primer despliegue con esta purga activa.
+
+## ⚠️ La purga automática ya NO puede borrar (desde el 15-08-2026)
+
+Desde que la aplicación corre con el rol restringido `ppthr_app_rt` (H-03), no
+tiene permiso de `DELETE` sobre `registro_auditoria`. **Es lo que se buscaba**:
+la evidencia de auditoría no la puede borrar el mismo proceso que la escribe.
+
+Consecuencia práctica: `RetencionService.purgarAuditoria()` falla cada noche.
+**No lo hace en silencio** — registra un error explicando que debe correr como
+un job aparte con el rol dueño (ver el `catch` de ese método).
+
+Mientras ese job no exista, **la tabla crece sin límite** y el plazo de
+retención declarado más arriba no se está aplicando. Dos salidas:
+
+1. **Un job con el rol dueño** (Cloud Scheduler + un endpoint protegido, o un
+   `gcloud sql` programado) que ejecute el `DELETE` con `ppthr_app`.
+2. **Purgar solo la columna `ip`** en vez de borrar filas: se conserva la
+   trazabilidad y desaparece el dato personal. Requiere `UPDATE`, que el rol
+   restringido **tampoco** tiene sobre esa tabla, así que también necesita el
+   rol dueño.
+
+Ambas dependen de la decisión de plazo que sigue abierta.
