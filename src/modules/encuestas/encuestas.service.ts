@@ -606,7 +606,8 @@ export class EncuestasService {
       empresaCorreo,
       empresaRazonSocial,
       adjunto,
-      `${frontendUrl}/resultados/${token}`,
+      // Token en el fragmento, no en la ruta (H-01).
+      `${frontendUrl}/resultados#${token}`,
     );
   }
 

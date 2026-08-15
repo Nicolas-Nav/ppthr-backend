@@ -427,7 +427,9 @@ export class CorreosService {
     token: string,
   ): Promise<void> {
     const frontendUrl = this.configService.get<string>('app.frontendUrl');
-    const link = `${frontendUrl}/encuesta/${token}`;
+    // El token va en el FRAGMENTO (H-01): el navegador no manda al servidor lo
+    // que va tras '#', así que no queda en los logs de petición.
+    const link = `${frontendUrl}/encuesta#${token}`;
     const titulo = 'Continúa tu diagnóstico cuando quieras';
     await this.enviar({
       to: correoCliente,
