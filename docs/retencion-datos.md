@@ -52,4 +52,22 @@ retención declarado más arriba no se está aplicando. Dos salidas:
    restringido **tampoco** tiene sobre esa tabla, así que también necesita el
    rol dueño.
 
-Ambas dependen de la decisión de plazo que sigue abierta.
+### Decisión tomada el 15-08-2026: se deja así
+
+No se monta el job de purga por ahora. Es una decisión consciente, no un olvido:
+
+- La tabla crece **despacio** (una fila por operación auditada) y el MVP tiene
+  pocos clientes, así que el volumen no es un problema a corto plazo.
+- El control que de verdad pedía la ley —que la evidencia **no la pueda alterar
+  ni borrar** el proceso que la escribe— **sí está**, desde H-03.
+- Este documento declaraba originalmente **5 años** para esta tabla, que es
+  compatible con no purgar todavía.
+
+**Lo que queda sin cumplirse**, y hay que saberlo: la columna `ip` es un dato
+personal y sigue sin plazo efectivo de borrado. El principio de minimización de
+la Ley 21.719 pide limitarlo.
+
+**Cuándo revisarlo:** al pasar de MVP a operación con clientes reales en volumen,
+o antes de diciembre de 2026 (plena vigencia de la ley). Lo más barato entonces
+será purgar **solo la columna `ip`** a los 12 meses y conservar el resto: se
+mantiene la trazabilidad y desaparece el dato personal.
