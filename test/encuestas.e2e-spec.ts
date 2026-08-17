@@ -127,6 +127,11 @@ describe('Flujo de encuesta (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configurarApp(app);
     await app.init();
+    // Escuchando de verdad ANTES de los tests. Si el servidor no escucha,
+    // supertest lo levanta y lo cierra en CADA peticion: con Promise.all la
+    // primera en terminar lo cerraba y mataba las otras en vuelo, que es el
+    // `read ECONNRESET` que salia solo en CI (depende de milisegundos).
+    await app.listen(0);
 
     prisma = app.get(PrismaService);
     await borrarEmpresaPorRut(prisma, '76.999.805-5');
@@ -608,6 +613,11 @@ describe('Cálculo de madurezGlobalPct excluye Cumplimiento Legal (e2e)', () => 
     app = moduleFixture.createNestApplication();
     configurarApp(app);
     await app.init();
+    // Escuchando de verdad ANTES de los tests. Si el servidor no escucha,
+    // supertest lo levanta y lo cierra en CADA peticion: con Promise.all la
+    // primera en terminar lo cerraba y mataba las otras en vuelo, que es el
+    // `read ECONNRESET` que salia solo en CI (depende de milisegundos).
+    await app.listen(0);
     prisma = app.get(PrismaService);
   }, 15000);
 
@@ -721,6 +731,11 @@ describe('Multa implícita de preguntas ocultas por gate (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configurarApp(app);
     await app.init();
+    // Escuchando de verdad ANTES de los tests. Si el servidor no escucha,
+    // supertest lo levanta y lo cierra en CADA peticion: con Promise.all la
+    // primera en terminar lo cerraba y mataba las otras en vuelo, que es el
+    // `read ECONNRESET` que salia solo en CI (depende de milisegundos).
+    await app.listen(0);
     prisma = app.get(PrismaService);
   }, 15000);
 
