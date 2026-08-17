@@ -15,6 +15,11 @@
       "paquete": "uuid (vía exceljs)",
       "caduca": "2026-11-13",
       "motivo": "Falta un bounds check al pasar `buf` a uuid v3/v5/v6. exceljs no usa esa firma."
+    },
+    "1145093": {
+      "paquete": "deepmerge-ts (vía @prisma/config, dentro del CLI `prisma`)",
+      "caduca": "2026-11-13",
+      "motivo": "Agotamiento de pila al fusionar grafos recursivos. `prisma` es devDependency: no viaja a la imagen de producción, que corre @prisma/client. Lo que fusiona es nuestra propia configuración, versionada en el repo, no entrada de nadie. El único arreglo que ofrece npm es BAJAR Prisma de 6.19 a 6.12, un retroceso mayor que cambia un riesgo teórico por uno real."
     }
   }
 }
