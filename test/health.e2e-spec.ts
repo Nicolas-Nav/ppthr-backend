@@ -19,6 +19,11 @@ describe('Health (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configurarApp(app);
     await app.init();
+    // Escuchando de verdad ANTES de los tests. Si el servidor no escucha,
+    // supertest lo levanta y lo cierra en CADA peticion: con Promise.all la
+    // primera en terminar lo cerraba y mataba las otras en vuelo, que es el
+    // `read ECONNRESET` que salia solo en CI (depende de milisegundos).
+    await app.listen(0);
   }, 30000);
 
   afterAll(async () => {
