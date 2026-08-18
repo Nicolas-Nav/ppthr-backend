@@ -154,6 +154,18 @@ resource "google_sql_database_instance" "pg" {
   region           = var.region
   depends_on       = [google_project_service.apis]
 
+  # Encender y apagar la base es una decisión OPERATIVA, no de infraestructura:
+  # Patricio la apaga desde la consola cuando no la está usando, para no gastar.
+  # Sin esto, Terraform lo trataba como desviación y CUALQUIER apply la volvía a
+  # encender —incluido uno que solo venía a tocar el dominio—, gastando plata
+  # que nadie autorizó y encima de forma invisible dentro de un plan largo.
+  #
+  # Para prenderla o apagarla: consola de Cloud SQL, o
+  #   gcloud sql instances patch ppthr-pg --activation-policy=ALWAYS|NEVER
+  lifecycle {
+    ignore_changes = [settings[0].activation_policy]
+  }
+
   settings {
     # ENTERPRISE explícito: las instancias nuevas nacen ENTERPRISE_PLUS, que
     # rechaza los tiers compartidos baratos (db-f1-micro) y obliga a los
@@ -267,7 +279,17 @@ locals {
   # CORS_ORIGIN tiene que aceptar ambos o las llamadas a la API fallan según
   # cuál haya usado quien entró.
   frontend_url_alt = "https://ppthr-frontend-${data.google_project.current.number}.${var.region}.run.app"
-  cors_origin      = var.domain_frontend != "" ? local.frontend_url : "${local.frontend_url},${local.frontend_url_alt}"
+
+  # CORS_ORIGIN acepta el dominio propio Y las dos URLs *.run.app, no solo el
+  # primero. Antes, poner un dominio dejaba fuera a las *.run.app de golpe, y
+  # ahí está el problema: el certificado gestionado de Google tarda entre 15
+  # minutos y varias horas en emitirse. En esa ventana el dominio nuevo todavía
+  # no sirve y el viejo ya quedó rechazado, o sea que la aplicacion no responde
+  # por NINGUNA direccion. Aceptando las tres no se pierde nada —siguen siendo
+  # todas nuestras— y lo viejo sigue funcionando como red mientras el
+  # certificado se emite.
+  run_urls    = "${google_cloud_run_v2_service.frontend.uri},${local.frontend_url_alt}"
+  cors_origin = var.domain_frontend != "" ? "${local.frontend_url},${local.run_urls}" : local.run_urls
 }
 
 # ── Secret Manager ──
